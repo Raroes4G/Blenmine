@@ -18,11 +18,12 @@ import net.minecraft.network.chat.Component;
 
 /**
  * The jar for CurseForge has no Blender and downloads nothing: what it needs, why, where to get it and where to put it. The player does
- * the rest and comes back. Escape is a no.
+ * the rest; the game goes on by itself once all is there. Escape is a no.
  */
 public final class FetchScreen extends ConfirmScreen {
     private final Path folder;
     private final Consumer<Boolean> answer;
+    private int ticks;
 
     /** @param missing the player said that it is there, and it is not */
     public FetchScreen(Path folder, boolean missing, Consumer<Boolean> answer) {
@@ -41,8 +42,8 @@ public final class FetchScreen extends ConfirmScreen {
     protected void addButtons(LinearLayout buttons) {
         LinearLayout rows = buttons.addChild(LinearLayout.vertical().spacing(4));
         LinearLayout above = rows.addChild(LinearLayout.horizontal().spacing(4)), below = rows.addChild(LinearLayout.horizontal().spacing(4));
-        Button page = above.addChild(Button.builder(Component.translatable("blendermine.fetch.download"), button -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(Edition.page()), true)).width(150).build());
-        page.active = !Edition.page().isEmpty();
+        Button page = above.addChild(Button.builder(Component.translatable("blendermine.fetch.download"), button -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(Edition.link()), true)).width(150).build());
+        page.active = !Edition.link().isEmpty();
         above.addChild(Button.builder(Component.translatable("blendermine.fetch.folder"), button -> openFolder()).width(150).build());
         yesButton = below.addChild(Button.builder(Component.translatable("blendermine.fetch.there"), button -> look()).width(150).build());
         noButton = below.addChild(Button.builder(Component.translatable("blendermine.install.no"), button -> answer.accept(false)).width(150).build());
@@ -59,10 +60,19 @@ public final class FetchScreen extends ConfirmScreen {
 
     /** Goes on if Blender is there now, else says that it is not. */
     public void look() {
-        if (Installation.place(minecraft.gameDirectory.toPath()) != null) {
+        if (Installation.arrived(minecraft.gameDirectory.toPath())) {
             answer.accept(true);
         } else {
             minecraft.gui.setScreen(new FetchScreen(folder, true, answer));
+        }
+    }
+
+    /** Every two seconds. */
+    @Override
+    public void tick() {
+        super.tick();
+        if (++ticks % 40 == 0 && Installation.arrived(minecraft.gameDirectory.toPath())) {
+            answer.accept(true);
         }
     }
 

@@ -1,5 +1,6 @@
 package blendermine.core.client;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -82,6 +83,22 @@ public record Installation(Path executable, Path startScript) {
     public static Path place(Path gameDirectory) {
         return candidates(gameDirectory).stream().filter(place -> Files.isRegularFile(place.resolve(EXECUTABLE))).findFirst()
                 .map(place -> place.toAbsolutePath().normalize()).orElse(null);
+    }
+
+    /**
+     * What the player unpacks is there, down to the last file. Some programs do not write the files in the order of the archive, so the last
+     * one alone does not tell; this looks at all of them, and is only for the moment when they arrive.
+     */
+    public static boolean arrived(Path gameDirectory) {
+        Path place = place(gameDirectory);
+        if (place == null || !place.getFileName().toString().equals(Edition.id())) {
+            return place != null;
+        }
+        try (var files = Files.walk(place)) {
+            return files.map(Path::toFile).filter(File::isFile).mapToLong(File::length).sum() >= Edition.bytes();
+        } catch (IOException | RuntimeException e) {
+            return false; // it moves: not yet
+        }
     }
 
     /** Finds the runtime and unpacks the bridge for it, or returns null if this computer has none. */

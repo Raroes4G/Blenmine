@@ -9,11 +9,11 @@
 **This mod does not contain Blender, and downloads nothing by itself.** To model, it needs *the Blender of Blenmine*: a modified version of Blender, free and open source, that can draw inside the window of Minecraft. The ordinary Blender does not work here, because it cannot do that.
 
 1. Put the mod and Fabric API in the `mods` folder.
-2. Download `@FILE@` (@MB@ MB) from @PAGE@
-3. Extract it in `%USERPROFILE%\.blendermine\runtimes` (the game has a button that opens this folder: press **F8**).
-4. Back in the game, press **It is there**.
+2. In a world, press **F8**, then **Download**: your browser downloads [`@FILE@`](@LINK@) (@MB@ MB) from [our page on GitHub](@PAGE@).
+3. Press **Open the folder**, and extract the archive there: `%USERPROFILE%\.blendermine\runtimes`
+4. Come back to the game: it sees Blender and opens it by itself.
 
-*Disclaimer: this program comes from the authors of Blenmine. It is neither published nor approved by the Blender Foundation, CurseForge, Mojang or Microsoft, and CurseForge does not check it. It is not signed, so Windows or an antivirus may warn you. Its complete sources and its checksums are published next to it. A Blender you already have is not changed. To remove it, delete the folder.*
+*Disclaimer: this program comes from the authors of Blenmine. It is neither published nor approved by the Blender Foundation, CurseForge, Mojang or Microsoft, and CurseForge does not check it. It is not signed, so Windows or an antivirus may warn you. Its complete sources and its checksums are published next to it, and the sources of the mod are at https://github.com/Raroes4G/Blenmine. A Blender you already have is not changed. To remove it, delete the folder.*
 
 Without it, the mod still shows the scenes that others made: a player who only visits needs nothing more.
 

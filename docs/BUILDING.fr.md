@@ -49,5 +49,5 @@ Pour CurseForge, où un mod n'a le droit ni de contenir ni d'écrire un programm
 ```
 
 La tâche fabrique `…-curseforge.jar`, sans Blender et sans les classes qui écrivent des programmes (`Unpacker`, `PythonBox`, `ModExport`), et
-`blenmine-blender-<id>-windows-x64.zip`, que les joueurs téléchargent et extraient eux-mêmes. `download_page`, dans `mod/gradle.properties`, est
-l'adresse qu'ouvre le bouton du jeu.
+`blenmine-blender-<id>-windows-x64.zip`, que les joueurs téléchargent et extraient eux-mêmes. `download_page` et `blender_release`, dans
+`mod/gradle.properties`, forment l'adresse que le bouton du jeu donne au navigateur.

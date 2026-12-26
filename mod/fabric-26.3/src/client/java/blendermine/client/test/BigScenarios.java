@@ -623,16 +623,36 @@ final class BigScenarios {
         try (var files = java.nio.file.Files.list(folder)) {
             check("the mod wrote nothing there", files.findAny().isEmpty());
         }
-        // what the player does with Explorer, in a folder of the name of the archive
+        key(InputConstants.KEY_F8);
+        check("F8 says it again", until(10, () -> mc.gui.screen() instanceof FetchScreen));
+        String link = blendermine.core.client.Edition.link();
+        check("the link is the archive itself: " + link, link.startsWith("https://") && link.endsWith("/" + blendermine.core.client.Edition.file()));
+        client(() -> mc.gui.screen().children().stream().filter(one -> one instanceof net.minecraft.client.gui.components.Button).map(one -> (net.minecraft.client.gui.components.Button) one)
+                .filter(button -> button.getMessage().getString().equals("Download")).findFirst().orElseThrow().onPress(null));
+        check("the address is shown before the browser opens", until(5, () -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmLinkScreen));
+        sleep(500);
+        shot("fetch_06_link");
+        key(InputConstants.KEY_ESCAPE);
+        check("then back", until(5, () -> mc.gui.screen() instanceof FetchScreen));
+        // what the player does with Explorer, in a folder of the name of the archive; first the worst order: the program and the last file
         java.nio.file.Path by = folder.resolve(archive.getFileName().toString().replace(".zip", ""));
-        try (var zip = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(java.nio.file.Files.newInputStream(archive)))) {
-            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                java.nio.file.Path file = by.resolve(entry.getName());
-                java.nio.file.Files.createDirectories(file.getParent());
-                java.nio.file.Files.copy(zip, file);
+        for (boolean first : new boolean[] {true, false}) {
+            try (var zip = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(java.nio.file.Files.newInputStream(archive)))) {
+                for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                    if (first != (entry.getName().endsWith("/blendermine-blender.exe") || entry.getName().endsWith("/blendermine-runtime.json"))) {
+                        continue;
+                    }
+                    java.nio.file.Path file = by.resolve(entry.getName());
+                    java.nio.file.Files.createDirectories(file.getParent());
+                    java.nio.file.Files.copy(zip, file);
+                }
+            }
+            if (first) {
+                sleep(5000);
+                check("half of it is not enough", mc.gui.screen() instanceof FetchScreen);
             }
         }
-        key(InputConstants.KEY_F8);
+        check("the game sees it by itself", until(10, () -> !(mc.gui.screen() instanceof FetchScreen)));
         check("Blender opens", until(120, () -> studio() != null && studio().ready() && scene().live()));
         check("with its cube", until(30, () -> scene().model() != null && scene().model().mesh("Cube") != null));
         double bright = 0;

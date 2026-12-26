@@ -22,7 +22,8 @@ can go too. The complete jar is made with
 `.\gradlew.bat :fabric-26.3:completeJar`, after step 1 below.
 
 **From CurseForge**: `blenmine-fabric-26.3-<version>-curseforge.jar` (2 MB) contains no program and downloads none, as the rules of the site ask. At the
-first F8, the mod says which archive to download and where to extract it, then uses it. It has everything but the export as a mod.
+first F8, the mod says which archive to download ([the Blender of Blenmine](https://github.com/Raroes4G/Blenmine-Blender)) and where to extract it, then opens
+it by itself. It has everything but the export as a mod.
 
 **With a Blender built on this computer** (the light `.jar`):
 

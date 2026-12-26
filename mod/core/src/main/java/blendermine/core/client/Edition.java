@@ -14,8 +14,12 @@ import java.nio.charset.StandardCharsets;
  * not even in it. The player downloads the Blender of Blenmine and unpacks it, and the mod looks for it.
  */
 public final class Edition {
-    /** @param page where to download it, or "" as long as it has no address */
-    private record Bare(String id, String file, long megabytes, String page) {}
+    /**
+     * @param bytes of all its files, once unpacked
+     * @param page where it is presented, or "" as long as it has no address
+     * @param link the file itself, or ""
+     */
+    private record Bare(String id, String file, long megabytes, long bytes, String page, String link) {}
 
     private static final Bare BARE = read();
 
@@ -27,11 +31,15 @@ public final class Edition {
                 return null;
             }
             JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
-            String page = json.get("page").getAsString();
-            return new Bare(json.get("blender").getAsString(), json.get("file").getAsString(), json.get("megabytes").getAsLong(), page.startsWith("https://") ? page : "");
+            return new Bare(json.get("blender").getAsString(), json.get("file").getAsString(), json.get("megabytes").getAsLong(), json.get("bytes").getAsLong(),
+                    address(json.get("page").getAsString()), address(json.get("link").getAsString()));
         } catch (IOException | RuntimeException e) {
-            return new Bare("", "", 0, ""); // the file is there: it is this edition
+            return new Bare("", "", 0, 0, "", ""); // the file is there: it is this edition
         }
+    }
+
+    private static String address(String text) {
+        return text.startsWith("https://") ? text : "";
     }
 
     /** This jar neither holds nor makes programs. */
@@ -58,7 +66,16 @@ public final class Edition {
         return BARE == null ? 0 : BARE.megabytes;
     }
 
+    static long bytes() {
+        return BARE == null ? 0 : BARE.bytes;
+    }
+
     public static String page() {
         return BARE == null ? "" : BARE.page;
+    }
+
+    /** The browser downloads it at once; the mod never does. */
+    public static String link() {
+        return BARE == null ? "" : BARE.link;
     }
 }

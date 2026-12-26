@@ -2,7 +2,11 @@
 
 [English](CHANGELOG.md) · Français
 
-## 0.13.0-beta.1 — première bêta publique
+## 0.13.0-beta.2
+
+- Édition CurseForge : le bouton télécharge directement le Blender de Blenmine, et le jeu l'ouvre tout seul une fois extrait.
+
+## 0.13.0-beta.1 — première bêta
 
 - **Le mod s'appelle Blenmine** (BlenderMine jusqu'à la 0.12.3). Les mondes, les projets et les réglages d'avant marchent toujours : les dossiers, les fichiers `.blendermine` et l'identifiant du mod gardent le premier nom, et la commande `/blendermine` répond encore à côté de `/blenmine`.
 - **Le mod demande avant d'installer son Blender**, et dit où : avec F8, F9, le mode photo et les commandes. Échap ou *Pas maintenant* n'écrit rien.

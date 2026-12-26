@@ -69,10 +69,17 @@ def own():
     return sorted((file, file.relative_to(ROOT).as_posix().replace('release/.github/', '.github/')) for file in files)
 
 
+def inside(file):
+    with zipfile.ZipFile(file) as archive:
+        return [(entry.filename, entry.CRC, entry.file_size) for entry in archive.infolist()]
+
+
 def take(name, folder):
     """The file of the build, moved: there is only one on the disk."""
     folder.mkdir(parents=True, exist_ok=True)
     built = jars / name
+    if built.exists() and (folder / name).exists() and name.startswith('blenmine-blender-') and inside(built) == inside(folder / name):
+        built.unlink()  # the same Blender: the archive that is online stays the one of its checksum
     if built.exists():
         os.replace(built, folder / name)
     if not (folder / name).exists():
@@ -82,7 +89,9 @@ def take(name, folder):
 
 def text(source, target, edition):
     page = source.read_text('utf-8')
-    for mark, value in (('@FILE@', edition['file']), ('@MB@', str(edition['megabytes'])), ('@PAGE@', edition['page'] or '**[ADDRESS OF THE DOWNLOAD PAGE]**')):
+    for mark, value in (('@FILE@', edition['file']), ('@MB@', str(edition['megabytes'])), ('@PAGE@', edition['page']), ('@LINK@', edition['link'])):
+        if mark in page and not value:
+            sys.exit('download_page in mod/gradle.properties is empty')
         page = page.replace(mark, value)
     target.write_text(page, 'utf-8', newline='\n')
 
@@ -161,5 +170,4 @@ for folder in (sources / 'Release files', program_files / 'Release files', curse
                 sums.append(f'{hashlib.file_digest(stream, "sha256").hexdigest()}  {file.name}\n')
     (folder / 'SHA256SUMS.txt').write_text(''.join(sums), 'utf-8', newline='\n')
     print(folder.relative_to(OUT).as_posix() + '\n' + ''.join(sums), end='')
-if not edition['page']:
-    print('NOT READY FOR CURSEFORGE: download_page in mod/gradle.properties is empty, so the button of the game does nothing')
+print('the button of the game downloads ' + edition['link'])

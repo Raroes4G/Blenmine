@@ -244,13 +244,14 @@ tasks.register('blenderZip') {
         String id = new groovy.json.JsonSlurper().parse(jar.getInputStream(jar.getEntry('blendermine/runtime/index.json'))).id
         def out = new File(libs, "blenmine-blender-${id}-windows-x64.zip"), part = new File(libs, out.name + '.part')
         byte[] buffer = new byte[1 << 18]
+        long bytes = 0
         part.withOutputStream { raw ->
             def zip = new java.util.zip.ZipOutputStream(new BufferedOutputStream(raw, 1 << 20))
-            def put = { String name, byte[] data -> zip.putNextEntry(new java.util.zip.ZipEntry("${id}/${name}")); zip.write(data, 0, data.length); zip.closeEntry() }
+            def put = { String name, byte[] data -> zip.putNextEntry(new java.util.zip.ZipEntry("${id}/${name}")); zip.write(data, 0, data.length); bytes += data.length; zip.closeEntry() }
             def inside = new java.util.zip.ZipInputStream(new BufferedInputStream(jar.getInputStream(jar.getEntry('blendermine/runtime/blender.zip')), 1 << 18))
             for (def entry = inside.nextEntry; entry != null; entry = inside.nextEntry) {
                 zip.putNextEntry(new java.util.zip.ZipEntry("${id}/${entry.name}"))
-                for (int n = inside.read(buffer); n > 0; n = inside.read(buffer)) zip.write(buffer, 0, n)
+                for (int n = inside.read(buffer); n > 0; n = inside.read(buffer)) { zip.write(buffer, 0, n); bytes += n }
                 zip.closeEntry()
             }
             // the GPL: what was changed in Blender goes with it
@@ -265,7 +266,7 @@ tasks.register('blenderZip') {
         }
         jar.close()
         java.nio.file.Files.move(part.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        new File(libs, 'blenmine-blender.json').setText(groovy.json.JsonOutput.toJson([blender: id, file: out.name, megabytes: (out.length() + (1 << 20) - 1) >> 20, page: '']), 'UTF-8')
+        new File(libs, 'blenmine-blender.json').setText(groovy.json.JsonOutput.toJson([blender: id, file: out.name, megabytes: (out.length() + (1 << 20) - 1) >> 20, bytes: bytes, page: '', link: '']), 'UTF-8')
         println "${out}: ${out.length() >> 20} MB"
     }
 }
@@ -274,12 +275,17 @@ tasks.register('blenderZip') {
 tasks.register('curseforgeJar', Zip) {
     dependsOn 'blenderZip'
     def page = (project.findProperty('download_page') ?: '').toString().trim()
+    def tag = (project.findProperty('blender_release') ?: "v${mod_version}").toString().trim()
     inputs.property 'page', page
+    inputs.property 'tag', tag
     from({ zipTree(tasks.named('jar').get().archiveFile) }) { exclude programs.collect { [it + '.class', it + '$*.class'] }.flatten() }
     from(layout.buildDirectory.file('libs/blenmine-blender.json')) {
         into 'blendermine'
         rename { 'edition.json' }
-        filter { String line -> line.replace('"page":""', '"page":"' + page + '"') }
+        filter { String line ->
+            String file = (line =~ /"file":"([^"]+)"/)[0][1]
+            page.isEmpty() ? line : line.replace('"page":""', '"page":"' + page + '/tag/' + tag + '"').replace('"link":""', '"link":"' + page + '/download/' + tag + '/' + file + '"')
+        }
     }
     destinationDirectory = layout.buildDirectory.dir('libs')
     archiveFileName = "${base.archivesName.get()}-${mod_version}-curseforge.jar"
