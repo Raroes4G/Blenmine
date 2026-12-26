@@ -1,0 +1,48 @@
+--- a/source/blender/blenkernel/intern/layer.cc
++++ b/source/blender/blenkernel/intern/layer.cc
+@@ -1686,8 +1686,34 @@
+   BKE_view_layer_need_resync_tag(view_layer);
+ }
+ 
++/**
++ * BlenderMine: the blocks of the Minecraft world belong to the MC Viewport. Everywhere else in Blender
++ * they do not exist, as if they were in a collection that is hidden in this viewport.
++ * In the window that shows the game to the player, Minecraft draws the creatures: Blender only has
++ * what stops its lights.
++ */
++static bool minecraft_world_is_hidden(const View3D *v3d, const Object *ob)
++{
++  if (v3d == nullptr || ob->id.properties == nullptr ||
++      IDP_GetPropertyFromGroup(ob->id.properties, "blendermine_reference") == nullptr)
++  {
++    return false;
++  }
++  if ((v3d->flag2 & eView3D_Flag2(1 << 29)) == 0) {
++    return true;
++  }
++  const bool is_game = (v3d->flag2 & eView3D_Flag2(1 << 28)) != 0;
++  return IDP_GetPropertyFromGroup(ob->id.properties,
++                                  is_game ? "blendermine_not_in_game" :
++                                            "blendermine_only_in_game") != nullptr;
++}
++
+ bool BKE_base_is_visible(const View3D *v3d, const Base *base)
+ {
++  if (minecraft_world_is_hidden(v3d, base->object)) {
++    return false;
++  }
++
+   if ((base->flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) == 0) {
+     return false;
+   }
+@@ -1721,6 +1747,10 @@
+     return false;
+   }
+ 
++  if (minecraft_world_is_hidden(v3d, ob)) {
++    return false;
++  }
++
+   if ((v3d->object_type_exclude_viewport & (1 << ob_type)) != 0) {
+     return false;
+   }

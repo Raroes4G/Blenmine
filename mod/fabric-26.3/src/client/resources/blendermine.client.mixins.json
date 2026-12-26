@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "blendermine.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["CameraMixin", "FogRendererAccessor", "CloudRendererAccessor", "CameraAccessor", "MinecraftAccessor", "LightmapRenderStateExtractorAccessor", "OptionsMixin", "ClientPacketListenerMixin", "ParticleEngineMixin", "EntityRenderDispatcherMixin", "EnvironmentAttributeProbeMixin", "FirstPersonHandsMixin", "EntityRenderStateMixin", "FluidRendererMixin", "GameRendererAccessor", "GameRendererMixin", "GuiGraphicsExtractorAccessor", "HumanoidArmorLayerMixin", "ItemModelResolverMixin", "ItemStackRenderStateAccessor", "KeyboardHandlerMixin", "LeavesBlockMixin", "LevelExtractorAccessor", "LevelExtractorMixin", "LevelRendererMixin",
+    "MinecraftMixin", "ModelPartAccessor", "MouseHandlerMixin", "PlayerTravelMixin", "RenderSectionRegionAccessor", "RenderSetupAccessor", "RenderTypeAccessor", "SkyRendererAccessor", "SkyRendererMixin", "SodiumFluidRendererMixin", "SpriteContentsAccessor", "TextureAtlasAccessor", "WalkAnimationStateAccessor",
+    "WaterFogEnvironmentMixin"],
+  "injectors": {"defaultRequire": 1}
+}

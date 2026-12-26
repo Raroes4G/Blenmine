@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+        maven {
+            name = 'Fabric'
+            url = uri('https://maven.fabricmc.net')
+        }
+    }
+}
+rootProject.name = 'Blenmine'
+
+// The core knows neither Minecraft nor a mod loader. Each version+loader is an adapter of its own.
+include 'core'
+include 'fabric-26.3'

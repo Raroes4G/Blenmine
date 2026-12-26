@@ -1,0 +1,24 @@
+--- a/source/blender/draw/engines/overlay/overlay_instance.cc
++++ b/source/blender/draw/engines/overlay/overlay_instance.cc
+@@ -8,6 +8,7 @@
+ 
+ #include "BKE_colorband.hh"
+ #include "BKE_deform.hh"
++#include "BKE_idprop.hh"
+ #include "DEG_depsgraph_query.hh"
+ 
+ #include "ED_view3d.hh"
+@@ -545,6 +546,13 @@
+ 
+ void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
+ {
++  /* BlenderMine: the light of Minecraft is there to be seen by, not to be seen. */
++  if (ob_ref.object->type == OB_LIGHTPROBE && ob_ref.object->id.properties &&
++      IDP_GetPropertyFromGroup(ob_ref.object->id.properties, "blendermine_reference"))
++  {
++    return;
++  }
++
+   const bool in_object_mode = ob_ref.object->mode == OB_MODE_OBJECT;
+   const bool in_edit_mode = ob_ref.object->mode == OB_MODE_EDIT;
+   const bool in_paint_mode = object_is_paint_mode(ob_ref.object);

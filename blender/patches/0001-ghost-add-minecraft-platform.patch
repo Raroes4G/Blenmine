@@ -1,0 +1,31 @@
+--- a/intern/ghost/intern/GHOST_ISystem.cc
++++ b/intern/ghost/intern/GHOST_ISystem.cc
+@@ -26,6 +26,7 @@
+ #  include "GHOST_SystemSDL.hh"
+ #elif defined(WIN32)
+ #  include "GHOST_SystemWin32.hh"
++#  include "GHOST_SystemMinecraft.hh"
+ #elif defined(__APPLE__)
+ #  include "GHOST_SystemCocoa.hh"
+ #endif
+@@ -153,9 +154,17 @@
+       system_ = nullptr;
+     }
+ #elif defined(WIN32)
+-    backends_attempted.push_back({"WIN32"});
+-    CLOG_INFO(&LOG, "Create Windows system");
+-    system_ = new GHOST_SystemWin32();
++    if (!background && GHOST_SystemMinecraft::requested()) {
++      /* Started by Minecraft: it is the display server. */
++      backends_attempted.push_back({"MINECRAFT"});
++      CLOG_INFO(&LOG, "Create Minecraft system");
++      system_ = new GHOST_SystemMinecraft();
++    }
++    else {
++      backends_attempted.push_back({"WIN32"});
++      CLOG_INFO(&LOG, "Create Windows system");
++      system_ = new GHOST_SystemWin32();
++    }
+ #elif defined(__APPLE__)
+     backends_attempted.push_back({"COCOA"});
+     CLOG_INFO(&LOG, "Create Cocoa system");

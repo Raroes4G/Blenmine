@@ -1,0 +1,41 @@
+--- a/source/blender/editors/space_view3d/view3d_draw.cc
++++ b/source/blender/editors/space_view3d/view3d_draw.cc
+@@ -1700,6 +1700,16 @@
+   DRW_draw_view(C);
+ }
+ 
++/* BlenderMine: with MC Renderer, the engine that draws the objects in the window of the game, and whether that window
++ * is being drawn. Set by `blendermine_content_engine`. */
++static char minecraft_content_engine[64] = "";
++static bool minecraft_game_is_drawn = false;
++
++void BM_content_engine_set(const char *idname)
++{
++  strncpy(minecraft_content_engine, idname, sizeof(minecraft_content_engine) - 1);
++}
++
+ RenderEngineType *ED_view3d_engine_type(const Scene *scene, int drawtype)
+ {
+   /*
+@@ -1711,6 +1721,11 @@
+   if (drawtype == OB_MATERIAL && (type->flag & RE_USE_EEVEE_VIEWPORT)) {
+     return RE_engines_find(RE_engine_id_BLENDER_EEVEE);
+   }
++  if (drawtype == OB_RENDER && minecraft_game_is_drawn && minecraft_content_engine[0] &&
++      STREQ(scene->r.engine, "BLENDERMINE_MC"))
++  {
++    return RE_engines_find(minecraft_content_engine);
++  }
+   return type;
+ }
+ 
+@@ -1732,7 +1747,9 @@
+   View3D *v3d = CTX_wm_view3d(C);
+ 
+   view3d_update_viewer_path(C);
++  minecraft_game_is_drawn = (v3d->flag2 & eView3D_Flag2(1 << 28)) != 0;
+   view3d_draw_view(C, region);
++  minecraft_game_is_drawn = false;
+ 
+   DRW_cache_free_old_subdiv();
+   DRW_cache_free_old_batches(bmain);

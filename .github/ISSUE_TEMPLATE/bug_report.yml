@@ -1,0 +1,29 @@
+name: Bug report
+description: Something of Blenmine does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: What you did just before, step by step. A screenshot helps.
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: Version of Blenmine, placeholder: 0.13.0-beta.1}
+    validations: {required: true}
+  - type: input
+    id: computer
+    attributes: {label: Graphics card and memory, placeholder: "NVIDIA RTX 3060, 16 GB"}
+    validations: {required: true}
+  - type: input
+    id: mods
+    attributes: {label: Other mods and shader pack, placeholder: "Sodium, Iris, Complementary"}
+  - type: dropdown
+    id: world
+    attributes: {label: Where, options: [Single player, World opened to friends, Dedicated server]}
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "logs/latest.log and logs/blendermine-blender.log, from the folder of the game. Read them before: they contain the name of your user folder."

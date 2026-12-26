@@ -1,0 +1,15 @@
+# what is built, downloaded or written by the tests
+build/
+.gradle/
+out/
+publish/
+run/
+run-*/
+runtime/
+__pycache__/
+*.log
+.claude/
+
+# Blender itself: see docs/BUILDING.md
+/Code_Source_Blender/
+/build_windows_x64_vc18_Release/

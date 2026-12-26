@@ -1,0 +1,72 @@
+--- a/source/blender/editors/space_view3d/space_view3d.cc
++++ b/source/blender/editors/space_view3d/space_view3d.cc
+@@ -1675,6 +1675,57 @@
+   BKE_viewer_path_blend_write(writer, &v3d->viewer_path);
+ }
+ 
++/* -------------------------------------------------------------------- */
++/** \name Minecraft Viewport
++ *
++ * BlenderMine: a second entry for this editor in the Editor Type menu. It is the same 3D viewport, with
++ * the Minecraft world in it, see #BKE_object_is_visible_in_viewport. In a Blender without BlenderMine
++ * the flag means nothing: the file opens with a 3D viewport.
++ * \{ */
++
++static constexpr eView3D_Flag2 V3D_MINECRAFT = eView3D_Flag2(1 << 29);
++
++static const EnumPropertyItem minecraft_mode_items[] = {
++    {0, "VIEW_3D", ICON_VIEW3D, "3D Viewport", "Manipulate objects in a 3D environment"},
++    {1,
++     "MC_VIEW_3D",
++     ICON_WORLD,
++     "MC Viewport",
++     "Manipulate objects in the Minecraft world: the 3D viewport, with the blocks around"},
++    {0, nullptr, 0, nullptr, nullptr},
++};
++
++static int view3d_space_subtype_get(ScrArea *area)
++{
++  const View3D *v3d = area->spacedata.first_as<View3D>();
++  return (v3d->flag2 & V3D_MINECRAFT) ? 1 : 0;
++}
++
++static void view3d_space_subtype_set(ScrArea *area, int value)
++{
++  View3D *v3d = area->spacedata.first_as<View3D>();
++  v3d->flag2 = eView3D_Flag2(value ? (int(v3d->flag2) | int(V3D_MINECRAFT)) :
++                                     (int(v3d->flag2) & ~int(V3D_MINECRAFT)));
++}
++
++static void view3d_space_subtype_item_extend(bContext * /*C*/, Vector<EnumPropertyItem> &item)
++{
++  item.append(minecraft_mode_items[0]);
++  item.append(minecraft_mode_items[1]);
++}
++
++static StringRefNull view3d_space_name_get(const ScrArea *area)
++{
++  return minecraft_mode_items[view3d_space_subtype_get(const_cast<ScrArea *>(area))].name;
++}
++
++static int view3d_space_icon_get(const ScrArea *area)
++{
++  return minecraft_mode_items[view3d_space_subtype_get(const_cast<ScrArea *>(area))].icon;
++}
++
++/** \} */
++
+ void ED_spacetype_view3d()
+ {
+   using namespace blender::ed;
+@@ -1702,6 +1753,11 @@
+   st->blend_read_data = view3d_space_blend_read_data;
+   st->blend_read_after_liblink = nullptr;
+   st->blend_write = view3d_space_blend_write;
++  st->space_subtype_get = view3d_space_subtype_get;
++  st->space_subtype_set = view3d_space_subtype_set;
++  st->space_subtype_item_extend = view3d_space_subtype_item_extend;
++  st->space_name_get = view3d_space_name_get;
++  st->space_icon_get = view3d_space_icon_get;
+ 
+   /* regions: main window */
+   art = MEM_new_zeroed<ARegionType>("spacetype view3d main region");

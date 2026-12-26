@@ -1,0 +1,287 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.18.1'
+}
+
+version = mod_version
+group = maven_group
+base { archivesName = "blenmine-fabric-${minecraft_version}" }
+
+repositories {
+    mavenCentral()
+}
+
+// The core is compiled into this jar: one mod, one file.
+sourceSets {
+    main {
+        java.srcDir rootProject.file('core/src/main/java')
+        resources.srcDir rootProject.file('common/resources')
+    }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        blendermine {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+    runs {
+        server {
+            server()
+            runDir('run-server')
+        }
+        client {
+            client()
+            runDir(project.findProperty('bmRun')?.toString() ?: 'run') // a second Minecraft needs its own folder
+            property('blendermine.home', rootProject.projectDir.parentFile.absolutePath)
+            if (project.hasProperty('bmArgs')) {
+                property('blendermine.arguments', project.property('bmArgs').toString())
+            }
+            if (project.hasProperty('bmTest')) {
+                property('blendermine.test', project.property('bmTest').toString())
+            }
+        }
+    }
+}
+
+dependencies {
+    minecraft("com.mojang:minecraft:${minecraft_version}")
+    implementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
+    implementation("net.fabricmc.fabric-api:fabric-api:${fabric_version}")
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+processResources {
+    // the Blender side of the bridge, unpacked at the first start
+    from(rootProject.file("../blender/addon")) {
+        include "**/*.py"
+        into "blendermine/bridge"
+    }
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+jar {
+    from(rootProject.projectDir.parentFile) { include 'LICENSE', 'THIRD_PARTY.md', 'THIRD_PARTY.fr.md' }
+    if (!project.hasProperty('bmTest')) {
+        exclude 'blendermine/client/test/**'
+    }
+}
+
+// The jar as a player has it: no source folder, no development properties. Needs -PbmTest, for something to happen.
+configurations { prodMods }
+dependencies {
+    prodMods("net.fabricmc.fabric-api:fabric-api:${fabric_version}") { transitive = false }
+}
+tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    if (project.hasProperty('bmMods')) { // other mods than this one: a creation, or the complete jar
+        mods.setFrom(files(project.property('bmMods').toString().split(';')))
+    }
+    mods.from(configurations.prodMods)
+    if (project.hasProperty('bmRuntimes')) {
+        jvmArgs.add("-Dblendermine.runtimes=${project.property('bmRuntimes')}")
+    }
+    if (project.hasProperty('bmRuntime')) {
+        jvmArgs.add("-Dblendermine.runtime=${project.property('bmRuntime')}")
+    }
+    if (project.hasProperty('bmArchive')) {
+        jvmArgs.add("-Dblendermine.archive=${project.property('bmArchive')}")
+    }
+    runDir = project.layout.projectDirectory.dir('run-prod')
+    jvmArgs.add("-Dblendermine.test=${project.findProperty('bmTest') ?: ''}")
+    if (project.hasProperty('bmArgs')) {
+        jvmArgs.add("-Dblendermine.arguments=${project.property('bmArgs')}")
+    }
+    jvmArgs.add("-Xmx${project.findProperty('bmXmx') ?: '2G'}")
+    // The options that Minecraft gives to its launchers, which this task of Loom leaves out. Without the first one (-PbmNoStack), the game
+    // crashes at random, mostly at its start, with no trace of it, with or without this mod: 4 starts out of 10, against none with it.
+    if (!project.hasProperty('bmNoStack')) jvmArgs.add('-XX:StackShadowPages=32')
+    jvmArgs.addAll('--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow')
+}
+
+/** Replaces a name in place, whatever its case. */
+@groovy.transform.CompileStatic
+class Anonymous {
+    /** @param name in small letters, in capitals, then what replaces it, as is and in capitals: four times the same length */
+    static int replace(byte[] data, List<byte[]> name) {
+        byte[] low = name[0], high = name[1]
+        int count = 0, last = data.length - low.length
+        for (int i = 0; i <= last; i++) {
+            if (data[i] != low[0] && data[i] != high[0]) continue
+            int k = 1
+            while (k < low.length && (data[i + k] == low[k] || data[i + k] == high[k])) k++
+            if (k < low.length) continue
+            boolean capitals = true
+            for (int j = 0; j < low.length; j++) if (data[i + j] != high[j]) capitals = false
+            System.arraycopy(name[capitals ? 3 : 2], 0, data, i, low.length)
+            count++
+            i += low.length - 1
+        }
+        return count
+    }
+}
+
+// One file with everything: the mod and its Blender (runtime/, made by blender/build_blender.ps1), its licences and what is needed
+// to build it again. About 350 MB: gradlew :fabric-26.3:completeJar
+tasks.register('completeJar') {
+    dependsOn 'jar'
+    def root = rootProject.projectDir.parentFile
+    def runtime = new File(root, 'runtime'), sources = new File(root, 'blender')
+    def plain = tasks.named('jar').flatMap { it.archiveFile }
+    def target = layout.buildDirectory.file("libs/${base.archivesName.get()}-${mod_version}-complete.jar")
+    inputs.file plain
+    inputs.dir(new File(root, 'blender/ghost'))
+    inputs.file(new File(runtime, 'blendermine-blender.exe'))
+    outputs.file target
+    doLast {
+        if (!new File(runtime, 'blendermine-blender.exe').isFile() || !new File(runtime, 'license').isDirectory()) {
+            throw new GradleException("runtime/ is not whole: run blender/build_blender.ps1 first")
+        }
+        def work = new File(temporaryDir, 'blender.zip')
+        long size = 0
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        byte[] buffer = new byte[1 << 18]
+        // The compiler wrote the paths of the build in the program and in the shaders of Cycles, with the name of whoever built it:
+        // another name of the same length takes its place, so that nothing moves in the files.
+        String builder = new File(System.getProperty('user.home')).name, nobody = 'Blenmine-Builder'
+        while (nobody.length() < builder.length()) nobody += '-Builder'
+        nobody = nobody.substring(0, builder.length())
+        int cleaned = 0
+        def names = [] // what to look for in small letters, in capitals, and what to write
+        ['ISO-8859-1', 'UTF-16LE'].each { names.add([builder.toLowerCase(Locale.ROOT).getBytes(it), builder.toUpperCase(Locale.ROOT).getBytes(it), nobody.getBytes(it), nobody.toUpperCase(Locale.ROOT).getBytes(it)]) }
+        def clean = { byte[] data -> int n = 0; names.each { n += Anonymous.replace(data, it) }; n }
+        work.withOutputStream { raw ->
+            def zip = new java.util.zip.ZipOutputStream(new BufferedOutputStream(raw, 1 << 20))
+            def add
+            add = { File folder, String path ->
+                folder.listFiles().sort { it.name }.each { File file ->
+                    String name = path + file.name
+                    if (file.isDirectory()) {
+                        if (file.name != '__pycache__') add(file, name + '/')
+                    } else if (!name.endsWith('.pdb')) {
+                        zip.putNextEntry(new java.util.zip.ZipEntry(name))
+                        byte[] data = file.bytes
+                        cleaned += clean(data)
+                        zip.write(data, 0, data.length)
+                        size += data.length
+                        if (path == '') digest.update(data, 0, data.length)
+                        zip.closeEntry()
+                    }
+                }
+            }
+            add(runtime, '')
+            zip.finish()
+            zip.flush() // the end of the file is in the buffer
+        }
+        new java.util.zip.ZipFile(work).withCloseable { if (it.getEntry('blendermine-blender.exe') == null) throw new GradleException('blender.zip is damaged') }
+        String id = '5.4-' + digest.digest().encodeHex().toString().substring(0, 12)
+        def crc = new java.util.zip.CRC32()
+        work.withInputStream { input -> for (int n = input.read(buffer); n > 0; n = input.read(buffer)) crc.update(buffer, 0, n) }
+        def out = target.get().asFile, part = new File(out.parentFile, out.name + '.part')
+        part.withOutputStream { raw ->
+            def zip = new java.util.zip.ZipOutputStream(new BufferedOutputStream(raw, 1 << 20))
+            def mod = new java.util.zip.ZipFile(plain.get().asFile)
+            mod.entries().each { entry ->
+                if (!entry.directory) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                    mod.getInputStream(entry).withStream { zip << it }
+                    zip.closeEntry()
+                }
+            }
+            mod.close()
+            zip.putNextEntry(new java.util.zip.ZipEntry('blendermine/runtime/index.json'))
+            zip << """{"id": "${id}", "size": ${size}}\n""".getBytes('UTF-8')
+            zip.closeEntry()
+            // the GPL: what was changed in Blender goes with it
+            ['ghost', 'patches', 'source'].each { String folder ->
+                new File(sources, folder).eachFile { File file ->
+                    zip.putNextEntry(new java.util.zip.ZipEntry("blendermine/source/blender/${folder}/${file.name}"))
+                    zip << file.bytes
+                    zip.closeEntry()
+                }
+            }
+            zip.putNextEntry(new java.util.zip.ZipEntry('blendermine/source/blender/build_blender.ps1'))
+            zip << new File(sources, 'build_blender.ps1').bytes
+            zip.closeEntry()
+            def stored = new java.util.zip.ZipEntry('blendermine/runtime/blender.zip')
+            stored.method = java.util.zip.ZipEntry.STORED
+            stored.size = stored.compressedSize = work.length()
+            stored.crc = crc.value
+            zip.putNextEntry(stored)
+            work.withInputStream { input -> for (int n = input.read(buffer); n > 0; n = input.read(buffer)) zip.write(buffer, 0, n) }
+            zip.closeEntry()
+            zip.finish()
+            zip.flush() // the end of the file is in the buffer
+        }
+        work.delete()
+        new java.util.zip.ZipFile(part).withCloseable { if (it.getEntry('fabric.mod.json') == null) throw new GradleException('the jar is damaged') }
+        java.nio.file.Files.move(part.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        println "${out}: ${out.length() >> 20} MB, Blender ${id}, ${size >> 20} MB once unpacked, name of the builder replaced ${cleaned} times"
+    }
+}
+
+// What CurseForge does not allow in a mod: programs, and what writes them.
+def programs = ['blendermine/core/client/Unpacker', 'blendermine/core/script/PythonBox', 'blendermine/server/ModExport']
+
+/** The Blender of the complete jar as an archive that a player unpacks by hand, for the jar without programs. */
+tasks.register('blenderZip') {
+    def complete = layout.buildDirectory.file("libs/${base.archivesName.get()}-${mod_version}-complete.jar")
+    def root = rootProject.projectDir.parentFile, sources = new File(root, 'blender'), libs = layout.buildDirectory.dir('libs').get().asFile
+    dependsOn 'completeJar'
+    inputs.file complete
+    outputs.file new File(libs, 'blenmine-blender.json')
+    doLast {
+        def jar = new java.util.zip.ZipFile(complete.get().asFile)
+        String id = new groovy.json.JsonSlurper().parse(jar.getInputStream(jar.getEntry('blendermine/runtime/index.json'))).id
+        def out = new File(libs, "blenmine-blender-${id}-windows-x64.zip"), part = new File(libs, out.name + '.part')
+        byte[] buffer = new byte[1 << 18]
+        part.withOutputStream { raw ->
+            def zip = new java.util.zip.ZipOutputStream(new BufferedOutputStream(raw, 1 << 20))
+            def put = { String name, byte[] data -> zip.putNextEntry(new java.util.zip.ZipEntry("${id}/${name}")); zip.write(data, 0, data.length); zip.closeEntry() }
+            def inside = new java.util.zip.ZipInputStream(new BufferedInputStream(jar.getInputStream(jar.getEntry('blendermine/runtime/blender.zip')), 1 << 18))
+            for (def entry = inside.nextEntry; entry != null; entry = inside.nextEntry) {
+                zip.putNextEntry(new java.util.zip.ZipEntry("${id}/${entry.name}"))
+                for (int n = inside.read(buffer); n > 0; n = inside.read(buffer)) zip.write(buffer, 0, n)
+                zip.closeEntry()
+            }
+            // the GPL: what was changed in Blender goes with it
+            ['ghost', 'patches', 'source'].each { String folder -> new File(sources, folder).eachFile { put("blenmine-source/${folder}/${it.name}", it.bytes) } }
+            put('blenmine-source/build_blender.ps1', new File(sources, 'build_blender.ps1').bytes)
+            put('LICENSE-Blenmine.txt', new File(root, 'LICENSE').bytes)
+            put('THIRD_PARTY-Blenmine.md', new File(root, 'THIRD_PARTY.md').bytes)
+            put('README-Blenmine.txt', new File(root, 'release/BLENDER_README.txt').getText('UTF-8').replace('\r\n', '\n').replace('\n', '\r\n').getBytes('UTF-8'))
+            put('blendermine-runtime.json', """{"id":"${id}"}""".getBytes('UTF-8')) // last: once it is there, all is
+            zip.finish()
+            zip.flush()
+        }
+        jar.close()
+        java.nio.file.Files.move(part.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        new File(libs, 'blenmine-blender.json').setText(groovy.json.JsonOutput.toJson([blender: id, file: out.name, megabytes: (out.length() + (1 << 20) - 1) >> 20, page: '']), 'UTF-8')
+        println "${out}: ${out.length() >> 20} MB"
+    }
+}
+
+/** The jar for CurseForge: no program in it, and nothing that makes one. */
+tasks.register('curseforgeJar', Zip) {
+    dependsOn 'blenderZip'
+    def page = (project.findProperty('download_page') ?: '').toString().trim()
+    inputs.property 'page', page
+    from({ zipTree(tasks.named('jar').get().archiveFile) }) { exclude programs.collect { [it + '.class', it + '$*.class'] }.flatten() }
+    from(layout.buildDirectory.file('libs/blenmine-blender.json')) {
+        into 'blendermine'
+        rename { 'edition.json' }
+        filter { String line -> line.replace('"page":""', '"page":"' + page + '"') }
+    }
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    archiveFileName = "${base.archivesName.get()}-${mod_version}-curseforge.jar"
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+}

@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "blendermine.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["AbstractArrowMixin", "AbstractBoatMixin", "BlockCollisionsMixin", "ClipContextAccessor", "EntityFluidInteractionMixin", "EntityMixin", "FlowingFluidMixin", "GroundPathNavigationMixin", "LevelChunkMixin", "LevelMixin", "LivingEntityMixin", "MobAccessor", "PathNavigationMixin",
+    "PathfindingContextMixin", "ProjectileMixin", "SwimNodeEvaluatorMixin", "ServerExplosionMixin", "ServerGamePacketListenerImplMixin", "WalkFloorMixin", "WalkNodeEvaluatorMixin"],
+  "injectors": {"defaultRequire": 1}
+}

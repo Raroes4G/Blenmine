@@ -1,0 +1,26 @@
+--- a/source/blender/draw/engines/eevee/eevee_shadow.cc
++++ b/source/blender/draw/engines/eevee/eevee_shadow.cc
+@@ -20,6 +20,9 @@
+ #include "draw_cache.hh"
+ #include "draw_debug.hh"
+ 
++/* BlenderMine: how fine the shadows of the MC Viewports are, set by `blendermine_shadow_scale`. */
++extern float BM_shadow_scale;
++
+ namespace blender::eevee {
+ 
+ /* -------------------------------------------------------------------- */
+@@ -573,7 +576,12 @@ void ShadowModule::init()
+ {
+   blender::Scene &scene = *inst_.scene;
+ 
+-  global_lod_bias_ = (1.0f - scene.eevee.shadow_resolution_scale) * SHADOW_TILEMAP_LOD;
++  float resolution_scale = scene.eevee.shadow_resolution_scale;
++  if (inst_.v3d && (inst_.v3d->flag2 & (1 << 29)) && !inst_.is_image_render) {
++    /* BlenderMine: an MC Viewport (V3D_MINECRAFT). The shadows of the Minecraft world are most of the work. */
++    resolution_scale *= BM_shadow_scale;
++  }
++  global_lod_bias_ = (1.0f - resolution_scale) * SHADOW_TILEMAP_LOD;
+ 
+   do_full_update_ |= assign_if_different(
+       data_.use_debug_cost, bool32_t(inst_.debug_mode == eDebugMode::DEBUG_SHADOW_ATOMIC_COST));

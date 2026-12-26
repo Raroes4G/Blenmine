@@ -1,0 +1,71 @@
+// Shared by every version of the mod: kept at Java 21, the oldest Java of the versions of Minecraft in sight.
+plugins {
+    id 'java-library'
+}
+
+version = mod_version
+group = maven_group
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Minecraft ships it: not bundled
+    compileOnly 'com.google.code.gson:gson:2.10.1'
+    compileOnly 'org.joml:joml:1.10.5'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'org.joml:joml:1.10.5'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+// Checks with the real Blender, without Minecraft: gradlew :core:probe
+tasks.register('probe', JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'blendermine.core.Probe'
+    args project.findProperty('probeArgs')?.toString()?.split(' ') ?: []
+    systemProperty 'blendermine.root', rootProject.projectDir.parentFile.absolutePath
+    systemProperty 'java.awt.headless', 'true'
+}
+
+// A Blender that crashes, or whose Minecraft is gone, always leaves (about 4 minutes): gradlew :core:crashProbe
+tasks.register('crashProbe', JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'blendermine.core.session.CrashProbe'
+    systemProperty 'blendermine.root', rootProject.projectDir.parentFile.absolutePath
+}
+
+// The collisions, without Blender nor Minecraft: gradlew :core:solidProbe
+tasks.register('solidProbe', JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'blendermine.core.solid.SolidProbe'
+}
+
+// What a flood fills and breaks, and what is closed, without Blender nor Minecraft: gradlew :core:delugeProbe :core:hullProbe
+tasks.register('delugeProbe', JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'blendermine.core.water.DelugeProbe'
+    maxHeapSize = '3G'
+}
+tasks.register('hullProbe', JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'blendermine.core.water.HullProbe'
+}
+tasks.register('physicsProbe', JavaExec) {
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'blendermine.core.physics.PhysicsProbe'
+}

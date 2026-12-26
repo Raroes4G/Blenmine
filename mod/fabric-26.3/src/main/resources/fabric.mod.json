@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "blendermine",
+  "version": "${version}",
+  "name": "Blenmine",
+  "description": "The real Blender inside Minecraft: its own interface, its own tools, its own .blend files, and what you make stays in the world.",
+  "authors": ["Blenmine Authors"],
+  "license": "GPL-3.0-or-later",
+  "icon": "assets/blendermine/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["blendermine.BlenderMine"],
+    "client": ["blendermine.client.BlenderMineClient"]
+  },
+  "mixins": [
+    "blendermine.mixins.json",
+    {"config": "blendermine.client.mixins.json", "environment": "client"}
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
