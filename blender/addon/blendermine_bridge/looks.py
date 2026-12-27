@@ -27,6 +27,20 @@ def touch(name):
     versions[name] = versions.get(name, 0) + 1
 
 
+_sizes = {}
+
+
+def size_of(image):
+    """Its width and height. Blender reads the whole file to say so: once is enough for one that nobody paints on."""
+    if image.source != 'FILE' or image.is_dirty:
+        return tuple(image.size)
+    key = (versions.get(image.name_full, 0), getattr(image, "session_uid", 0), image.filepath)
+    known = _sizes.get(image.name_full)
+    if known is None or known[0] != key or known[1][0] == 0:
+        known = _sizes[image.name_full] = (key, tuple(image.size))
+    return known[1]
+
+
 class Painted(Exception):
     """Only Blender can work this out: it is to be painted."""
 
@@ -334,7 +348,7 @@ class Reader:
             return _constant(1.0 if out.identifier == 'Alpha' else [0.0, 0.0, 0.0])
         if image.source not in {'FILE', 'GENERATED', 'MOVIE'} or node.projection != 'FLAT':
             raise Painted("image")
-        if image.source != 'MOVIE' and image.size[0] == 0:  # its file is gone: Blender shows it so
+        if image.source != 'MOVIE' and size_of(image)[0] == 0:  # its file is gone: Blender shows it so
             return _constant(1.0 if out.identifier == 'Alpha' else [1.0, 0.0, 1.0])
         place = self._placed(node.inputs["Vector"], path)
         if self.place is not None and place != self.place:
@@ -954,7 +968,7 @@ def _just(socket, base, alpha, opacity):
 
 
 def signature(values):
-    return "%s %s" % ([v.key for v in values], sorted((i, versions.get(i, 0), tuple(bpy.data.images[i].size), bpy.data.images[i].filepath)
+    return "%s %s" % ([v.key for v in values], sorted((i, versions.get(i, 0), size_of(bpy.data.images[i]), bpy.data.images[i].filepath)
                                                       for v in values for i in v.images if i in bpy.data.images))
 
 

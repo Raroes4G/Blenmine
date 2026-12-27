@@ -63,9 +63,12 @@ final class SurfaceImage implements AutoCloseable {
     }
 
     /** @param surface the image of roughness (red) and metal (green), or null when the numbers say it all */
-    GpuTextureView update(SceneModel.Material material, SceneModel.Texture colors, SceneModel.Texture surface) {
+    GpuTextureView update(SceneModel.Material material, SceneModel.Texture colors, SceneModel.Texture surface, int most) {
         if (colors != null) {
-            image.update(colors);
+            image.update(colors, most);
+            if (image.view() == null) {
+                return null; // on its way
+            }
             plain = false;
         } else if (!plain) {
             image.image(1, 1, ByteBuffer.wrap(new byte[] {-1, -1, -1, -1}));
@@ -76,7 +79,7 @@ final class SurfaceImage implements AutoCloseable {
         if (shown != material || revision != shownSurface || other) {
             if (shown == null || other || revision != shownSurface || material.roughness() != shown.roughness() || material.metallic() != shown.metallic()
                     || !java.util.Arrays.equals(material.emission(), shown.emission())) {
-                write(material, surface);
+                write(material, surface, most);
                 painted.show(image);
                 painted.getTexture(); // Iris learns that this image is of this kind
                 IrisLink.forget(image.texture());
@@ -87,15 +90,20 @@ final class SurfaceImage implements AutoCloseable {
         return image.view();
     }
 
-    private void write(SceneModel.Material material, SceneModel.Texture surface) {
+    private void write(SceneModel.Material material, SceneModel.Texture surface, int most) {
         float[] glow = material.emission();
         float glows = Math.max(glow[0], Math.max(glow[1], glow[2]));
         byte alpha = glows > 0.02F ? (byte) Math.round(glows * 254) : (byte) 255;
-        int width = surface == null ? 1 : surface.width(), height = surface == null ? 1 : surface.height();
-        ByteBuffer out = ByteBuffer.allocate(width * height * 4);
+        int less = 0;
+        while (surface != null && Math.max(surface.width(), surface.height()) >> less > most) {
+            less++;
+        }
+        int width = surface == null ? 1 : Math.max(1, surface.width() >> less), height = surface == null ? 1 : Math.max(1, surface.height() >> less);
+        ByteBuffer out = ByteBuffer.allocate(width * height * 4), pixels = surface == null ? null : surface.pixels();
         for (int i = 0; i < width * height; i++) {
-            float rough = material.roughness() * (surface == null ? 1 : (surface.pixels().get(i * 4) & 255) / 255F);
-            float metal = material.metallic() * (surface == null ? 1 : (surface.pixels().get(i * 4 + 1) & 255) / 255F);
+            int from = surface == null ? 0 : (((i / width) << less) * surface.width() + ((i % width) << less)) * 4;
+            float rough = material.roughness() * (surface == null ? 1 : (pixels.get(from) & 255) / 255F);
+            float metal = material.metallic() * (surface == null ? 1 : (pixels.get(from + 1) & 255) / 255F);
             out.put((byte) Math.round(Math.clamp(1 - rough, 0, 1) * 255)).put(metal > 0.5F ? (byte) 255 : (byte) 10).put((byte) 0).put(alpha);
         }
         painted.width = width;

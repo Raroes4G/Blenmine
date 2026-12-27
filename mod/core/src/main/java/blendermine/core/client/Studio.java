@@ -262,6 +262,11 @@ public final class Studio implements SolidWorld, WaterWorld {
             json.addProperty("id", current);
             json.addProperty("visible", visible);
             host.send(Message.of(json));
+            if (link != null && Machine.light()) {
+                JsonObject looked = Message.json("looked"); // its viewports rest while nobody sees them
+                looked.addProperty("value", visible);
+                link.send(Message.of(looked));
+            }
         }
     }
 
@@ -578,7 +583,8 @@ public final class Studio implements SolidWorld, WaterWorld {
             session = BlenderSession.start(new BlenderSession.Options(installation.executable(), sessions().resolve("session-" + System.currentTimeMillis()),
                     logs.resolve("blendermine-blender.log"), desktop[0], desktop[1], desktop[2], arguments,
                     Map.of("BLENDERMINE_PORT", String.valueOf(link.port()), "BLENDERMINE_TOKEN", link.token(), "BLENDERMINE_WORLD_FILE", worldFile,
-                            "BLENDERMINE_LINKED", linked, "BLENDERMINE_ENGINE", engine)));
+                            "BLENDERMINE_LINKED", linked, "BLENDERMINE_ENGINE", engine, "BLENDERMINE_LIGHT", Machine.light() ? "1" : "0")));
+            Machine.share(true);
             opening = id;
             phase = Phase.STARTING;
             lastSave = System.nanoTime();
@@ -854,6 +860,7 @@ public final class Studio implements SolidWorld, WaterWorld {
             }, "Blenmine end of session");
             thread.setDaemon(true);
             thread.start();
+            Machine.share(false);
         }
         link = null;
         session = null;

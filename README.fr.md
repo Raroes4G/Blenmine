@@ -65,6 +65,7 @@ interface l'est (*Edit > Preferences > Interface > Language*) ; les titres des p
 | `/blenmine versions <scène>`, `restore <scène> <version>` | Montre ce qui a été sauvegardé, et y revient |
 | `/blenmine share <scène>`, `receive <fichier>` | Met une scène dans un fichier à donner, ou pose celle d'un fichier |
 | Glisser un `.blendermine` sur le jeu | Pose cette scène devant vous |
+| `/blenmine light` | Dit si le mode léger est actif, pour les ordinateurs qui ont peu de mémoire ; `on`, `off` ou `auto` après pour choisir |
 | `/blenmine install` | Dit où Blender est installé ; sinon, où il le serait, et le propose |
 | `/blenmine scripts allow <scène>` | Autorise les scripts d'une scène écrite ailleurs |
 | `/blenmine item <scène> [nombre]` | Donne la scène comme objet de survie |
@@ -704,7 +705,11 @@ les blocs. Le reste (caméras, nœuds complexes, compositing…) reste intact da
   par image.
 - Les extensions Blender fonctionnent normalement. Celles qui ouvrent leurs propres fenêtres Windows les ouvrent hors
   de Minecraft.
-- Blender consomme sa propre mémoire, en plus de Minecraft : 8 Go de RAM sont un minimum.
+- Blender consomme sa propre mémoire, en plus de Minecraft : 8 Go de RAM sont un minimum. Jusqu'à 12 Go, le **mode léger** s'active tout seul : images de 1024 pixels
+  au plus dans le monde et dans Blender (ce qui est enregistré garde sa taille), 128 Mo au lieu de 512 pour les ombres d'EEVEE, des vues au repos tant que Blender n'est pas à l'écran, et Minecraft rend à Windows
+  la mémoire qu'il n'utilise pas tant que Blender est ouvert. `/blenmine light` dit s'il est actif, `/blenmine light on`, `off` ou `auto` le change.
+  Avec une carte graphique sans mémoire à elle, une scène trop grosse peut encore bloquer le pilote, ce qui ferme les deux programmes : fermez ce qui ne
+  sert pas, et donnez 3 Go à Minecraft plutôt que davantage.
 
 ## Versions
 

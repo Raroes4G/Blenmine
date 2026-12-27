@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Blenmine Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The Blender side of Blenmine: keeps Minecraft in step with the scene being edited."""
-from . import ambiance, cloth, combat, displace, engine, extras, game, gameplay, ground, library, nature, rigs, textures, link, logic, mctextures, native, photo, physics, portals, project, ropes, scripts, sync, takes, terrain, tight, together, tune, ui, vehicles, views, volumes, water, world, worldgen, wreck, zones  # noqa: F401 (world and photo answer messages)
+from . import ambiance, cloth, combat, displace, engine, extras, game, gameplay, ground, library, light, nature, rigs, textures, link, logic, mctextures, native, photo, physics, portals, project, ropes, scripts, sync, takes, terrain, tight, together, tune, ui, vehicles, views, volumes, water, world, worldgen, wreck, zones  # noqa: F401 (world and photo answer messages)
 
 
 def register():
@@ -39,11 +39,13 @@ def register():
     nature.register()
     library.register()
     logic.register()
+    light.register()
     link.start()
 
 
 def unregister():
     link.stop()
+    light.unregister()
     logic.unregister()
     library.unregister()
     nature.unregister()

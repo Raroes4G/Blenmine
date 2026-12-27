@@ -95,9 +95,10 @@ public final class Voxels {
         for (SceneModel.Range range : mesh.ranges()) {
             SceneModel.Material material = model.material(range.material());
             SceneModel.Texture texture = material == null || material.texture().isEmpty() ? null : model.texture(material.texture());
+            java.nio.ByteBuffer pixels = texture == null ? null : texture.pixels();
             for (int t = range.first(); t + 2 < range.first() + range.count(); t += 3) {
                 for (int axis = 0; axis < 3; axis++) {
-                    cut(mesh, place, t, axis, material, texture, columns);
+                    cut(mesh, place, t, axis, material, texture, pixels, columns);
                 }
             }
         }
@@ -121,7 +122,7 @@ public final class Voxels {
 
     /** The places where the lines through the middles of the blocks, along an axis, meet a triangle. */
     private void cut(SceneModel.Mesh mesh, double[][] place, int t, int axis, SceneModel.Material material, SceneModel.Texture texture,
-                     Map<Long, TreeMap<Double, Look>> columns) {
+                     java.nio.ByteBuffer pixels, Map<Long, TreeMap<Double, Look>> columns) {
         int u = (axis + 1) % 3, v = (axis + 2) % 3;
         double[] a = place[t], b = place[t + 1], c = place[t + 2];
         double area = (b[u] - a[u]) * (c[v] - a[v]) - (c[u] - a[u]) * (b[v] - a[v]);
@@ -146,7 +147,7 @@ public final class Voxels {
                     continue;
                 }
                 double along = a[axis] + (b[axis] - a[axis]) * wb + (c[axis] - a[axis]) * wc;
-                Look look = look(mesh, t, 1 - wb - wc, wb, wc, material, texture);
+                Look look = look(mesh, t, 1 - wb - wc, wb, wc, material, texture, pixels);
                 int[] cell = new int[3];
                 cell[u] = i;
                 cell[v] = j;
@@ -159,7 +160,7 @@ public final class Voxels {
         }
     }
 
-    private static Look look(SceneModel.Mesh mesh, int t, double wa, double wb, double wc, SceneModel.Material material, SceneModel.Texture texture) {
+    private static Look look(SceneModel.Mesh mesh, int t, double wa, double wb, double wc, SceneModel.Material material, SceneModel.Texture texture, java.nio.ByteBuffer pixels) {
         double[] weights = {wa, wb, wc};
         double r = 0, g = 0, b = 0, s = 0, q = 0;
         for (int k = 0; k < 3; k++) {
@@ -177,9 +178,9 @@ public final class Voxels {
         if (texture != null) {
             int x = Math.min(texture.width() - 1, (int) ((s - Math.floor(s)) * texture.width())), y = Math.min(texture.height() - 1, (int) ((q - Math.floor(q)) * texture.height()));
             int o = (y * texture.width() + x) * 4;
-            r *= (texture.pixels().get(o) & 255) / 255.0;
-            g *= (texture.pixels().get(o + 1) & 255) / 255.0;
-            b *= (texture.pixels().get(o + 2) & 255) / 255.0;
+            r *= (pixels.get(o) & 255) / 255.0;
+            g *= (pixels.get(o + 1) & 255) / 255.0;
+            b *= (pixels.get(o + 2) & 255) / 255.0;
         }
         return new Look(clamp(r) << 16 | clamp(g) << 8 | clamp(b), material == null ? "" : material.id().split("\u001f", 2)[0]);
     }

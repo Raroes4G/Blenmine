@@ -2,6 +2,14 @@
 
 English · [Français](CHANGELOG.fr.md)
 
+## 0.13.0-beta.4
+
+- **Crashes on computers with little memory** (8 GB, and a graphics card without its own): with a large scene, the graphics memory filled up, the graphics driver stopped answering, and Windows ended Blender and Minecraft together. Several causes are gone:
+  - the images of a scene were kept uncompressed, twice in Minecraft: they are now kept once, compressed, and go to the graphics card little by little (the game no longer stops when a large scene appears);
+  - pictures as large as the screen were made again each time a reflection was drawn;
+  - Minecraft gives back to Windows the memory that it does not use while Blender is open.
+- **Light mode**, by itself on computers with 12 GB or less: smaller images on the graphics card, less room for the shadows of EEVEE, and one EEVEE instead of two with F9. What is saved keeps its quality. `/blenmine light` tells and changes it.
+
 ## 0.13.0-beta.3
 
 - **Materials that were grey metal in the game** although they were right in Blender: nodes and links that are switched off (M key), as in many character rigs, were read as if they were on. They now count as in Blender.

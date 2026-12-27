@@ -44,7 +44,7 @@ public record Weight(int objects, long triangles, int parts, long bytes, String 
             for (String id : material.images()) {
                 SceneModel.Texture image = !seen.add(id) ? null : model.texture(id);
                 if (image != null) {
-                    long one = (long) image.width() * image.height() * 4 * 4 / 3 + image.source().blob().capacity();
+                    long one = (long) image.width() * image.height() * 4 * 4 / 3 + image.source().held();
                     bytes += one;
                     if (one > largest) {
                         largest = one;

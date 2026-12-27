@@ -135,6 +135,19 @@ public final class SceneRenderer {
         final Map<String, SurfaceImage> surfaces = new HashMap<>();
         SceneModel model;
         long used;
+        /** The largest side of an image here, and how many images there were when it was worked out. */
+        int most = Integer.MAX_VALUE, counted = -1;
+
+        /** The images that stay the same stay on the graphics card. */
+        void renew(SceneModel now) {
+            Map<String, ImageTexture> kept = new HashMap<>(images);
+            kept.keySet().removeIf(id -> now.texture(id) == null);
+            images.keySet().removeAll(kept.keySet());
+            close();
+            images.putAll(kept);
+            model = now;
+            counted = -1;
+        }
 
         void close() {
             meshes.values().forEach(MeshBuffer::close);
@@ -430,9 +443,9 @@ public final class SceneRenderer {
         SceneModel model = scene.model();
         Gpu gpu = scenes.computeIfAbsent(key, id -> new Gpu());
         if (gpu.model != model) {
-            gpu.close(); // revisions count from the start of each model
-            gpu.model = model;
+            gpu.renew(model); // revisions count from the start of each model
         }
+        gpu.most = most(gpu, model);
         long moment = System.nanoTime();
         gpu.meshes.entrySet().removeIf(e -> {
             boolean gone = e.getValue().used == 0 ? model.mesh(e.getKey()) == null : moment - e.getValue().used > 2_000_000_000L;
@@ -568,8 +581,9 @@ public final class SceneRenderer {
         GpuTextureView texture = uploaded(gpu, model, material.texture(), white.view()), surface = uploaded(gpu, model, material.surface(), white.view());
         GpuTextureView plain = texture;
         if (shadedNow != null && IrisLink.surfaced()) { // what is drawn after the pack is not for the pack too
-            texture = gpu.surfaces.computeIfAbsent(material.id(), id -> new SurfaceImage()).update(rich ? chalk(material) : material, image,
-                    rich || material.surface().isEmpty() ? null : model.texture(material.surface()));
+            GpuTextureView made = gpu.surfaces.computeIfAbsent(material.id(), id -> new SurfaceImage()).update(rich ? chalk(material) : material, image,
+                    rich || material.surface().isEmpty() ? null : model.texture(material.surface()), gpu.most);
+            texture = made == null ? texture : made;
         }
         GpuSampler chosen = RenderSystem.getSamplerCache().getRepeat(material.nearest() ? FilterMode.NEAREST : FilterMode.LINEAR, true);
         if (shadedNow != null && !glassy) {
@@ -631,6 +645,28 @@ public final class SceneRenderer {
         }
     }
 
+    /** On a computer with little memory, all the images of a scene together do not take more than their share of it. */
+    private static int most(Gpu gpu, SceneModel model) {
+        if (!blendermine.core.client.Machine.light()) {
+            return Integer.MAX_VALUE;
+        }
+        if (gpu.counted != model.textures().size()) {
+            gpu.counted = model.textures().size();
+            int side = blendermine.core.client.Machine.LIGHT_SIDE * 2;
+            long all;
+            do {
+                side /= 2;
+                all = 0;
+                for (SceneModel.Texture image : model.textures()) {
+                    double less = Math.min(1, (double) side / Math.max(image.width(), image.height()));
+                    all += (long) (image.width() * less * image.height() * less * 16 / 3);
+                }
+            } while (side > 128 && all > blendermine.core.client.Machine.LIGHT_BYTES);
+            gpu.most = side;
+        }
+        return gpu.most;
+    }
+
     /** An image of the scene on the GPU. */
     private static GpuTextureView uploaded(Gpu gpu, SceneModel model, String id, GpuTextureView otherwise) {
         SceneModel.Texture image = id.isEmpty() ? null : model.texture(id);
@@ -638,8 +674,8 @@ public final class SceneRenderer {
             return otherwise;
         }
         ImageTexture uploaded = gpu.images.computeIfAbsent(id, name -> new ImageTexture());
-        uploaded.update(image);
-        return uploaded.view();
+        uploaded.update(image, gpu.most);
+        return uploaded.view() == null ? otherwise : uploaded.view();
     }
 
     /** The same without anything that shines: the shader pack gives its light and its shadows to that. */

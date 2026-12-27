@@ -86,6 +86,7 @@ public final class Surfaces {
     private ByteBuffer numbers;
     private int count;
     private GpuBuffer uniforms, around;
+    private static final Canvases BEHIND = new Canvases("Blenmine behind materials", true), UNDER = new Canvases("Blenmine mixed materials", false);
     private TextureTarget behind, corners, under;
     /** The depth of what is drawn, when it is not the one of the world: see {@link SceneRenderer#drawHand}. */
     private RenderTarget aside;
@@ -258,7 +259,7 @@ public final class Surfaces {
         }
         RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget(), depth = aside == null ? main : aside;
         try {
-            behind = sized(behind, main, "Blenmine behind materials", true);
+            behind = sized(BEHIND, main);
             behind.copyColorFrom(main);
             behind.copyDepthFrom(depth);
             copies = 1;
@@ -278,7 +279,7 @@ public final class Surfaces {
                 for (int layer = 0; layer <= layers; layer++) {
                     int now = layer;
                     if (layer > 0) {
-                        under = sized(under, main, "Blenmine mixed materials", false);
+                        under = sized(UNDER, main);
                         under.copyColorFrom(main);
                     }
                     try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Blender glass", main.getColorTextureView(), Optional.empty(),
@@ -304,15 +305,8 @@ public final class Surfaces {
         return a.middle.angle(b.middle) < Math.asin(a.radius / da) + Math.asin(b.radius / db);
     }
 
-    private static TextureTarget sized(TextureTarget old, RenderTarget main, String name, boolean depth) {
-        GpuFormat format = main.getColorTexture().getFormat();
-        if (old != null && old.width == main.width && old.height == main.height && old.getColorTexture().getFormat() == format) {
-            return old;
-        }
-        if (old != null) {
-            old.destroyBuffers();
-        }
-        return new TextureTarget(name, main.width, main.height, format, depth ? GpuFormat.D32_FLOAT : null);
+    private static TextureTarget sized(Canvases canvases, RenderTarget main) {
+        return canvases.of(main.width, main.height, main.getColorTexture().getFormat());
     }
 
     /** What follows is drawn with this depth, until it is null again. */
@@ -327,7 +321,7 @@ public final class Surfaces {
         Minecraft mc = Minecraft.getInstance();
         RenderTarget main = mc.gameRenderer.mainRenderTarget(), depth = aside == null ? main : aside;
         try {
-            behind = sized(behind, main, "Blenmine behind materials", true);
+            behind = sized(BEHIND, main);
             behind.copyColorFrom(main);
             behind.copyDepthFrom(depth);
             if (pipeline == OVER && shade > 0 && Views.now() == null) {
@@ -347,7 +341,7 @@ public final class Surfaces {
             for (int layer = 0; layer <= layers; layer++) {
                 int now = layer;
                 if (layer > 0) { // the next shader of a mix is added to the ones before
-                    under = sized(under, main, "Blenmine mixed materials", false);
+                    under = sized(UNDER, main);
                     under.copyColorFrom(main);
                 }
                 try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Blender materials", main.getColorTextureView(), Optional.empty(),

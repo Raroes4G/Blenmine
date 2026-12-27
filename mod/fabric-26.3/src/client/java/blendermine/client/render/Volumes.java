@@ -77,6 +77,7 @@ public final class Volumes {
     private final Map<String, Images> images = new HashMap<>();
     private final List<Seen> list = new ArrayList<>();
     private GpuBuffer numbers;
+    private static final Canvases SMALL = new Canvases("Blenmine volumes", false);
     private TextureTarget small;
     private ImageTexture white;
     private boolean failed;
@@ -220,12 +221,7 @@ public final class Volumes {
 
     private void target(RenderTarget main) {
         int w = Math.max(1, main.width / 2), h = Math.max(1, main.height / 2);
-        if (small == null || small.width != w || small.height != h) {
-            if (small != null) {
-                small.destroyBuffers();
-            }
-            small = new TextureTarget("Blenmine volumes", w, h, GpuFormat.RGBA16_FLOAT, null);
-        }
+        small = SMALL.of(w, h, GpuFormat.RGBA16_FLOAT);
     }
 
     private void one(RenderPass pass, int i) {

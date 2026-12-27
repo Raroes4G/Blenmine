@@ -135,7 +135,7 @@ def _send_mesh(mesh_key, obj, depsgraph):
 
 
 def _send_image(image):
-    signature = (image.size[0], image.size[1], image.filepath, getattr(image, "session_uid", 0))
+    signature = (*looks.size_of(image), image.filepath, getattr(image, "session_uid", 0))
     if image.source == 'MOVIE':
         from . import films
         signature = ("film", films.real(image), getattr(image, "session_uid", 0))
@@ -253,7 +253,7 @@ _sharpness = {}
 
 def _sharp(image):
     """Whether the opacity of an image is all or nothing; looked at once for each state of its pixels."""
-    key = (looks.versions.get(image.name_full, 0), getattr(image, "session_uid", 0), tuple(image.size))
+    key = (looks.versions.get(image.name_full, 0), getattr(image, "session_uid", 0), looks.size_of(image))
     known = _sharpness.get(image.name_full)
     if known is None or known[0] != key:
         if image.source == 'MOVIE':

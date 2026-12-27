@@ -19,13 +19,30 @@ public final class Message {
     private static final int MAX_SIZE = 1 << 30;
 
     public final JsonObject json;
-    private final byte[] body;
-    private final int blobStart;
+    private final int blobStart, length;
+    /** One of the two is there: as it is, or compressed (see {@link Packer}). */
+    private volatile byte[] body, packed;
+    private volatile java.lang.ref.WeakReference<byte[]> opened;
 
     private Message(JsonObject json, byte[] body, int blobStart) {
         this.json = json;
         this.body = body;
         this.blobStart = blobStart;
+        this.length = body.length;
+    }
+
+    /** As it is, or null once it is compressed. */
+    byte[] raw() {
+        return body;
+    }
+
+    void pack() {
+        byte[] all = body;
+        byte[] small = all == null ? null : Packer.deflate(all);
+        if (small != null) {
+            packed = small;
+            body = null;
+        }
     }
 
     public static Message of(JsonObject json, byte[] blob) {
@@ -85,12 +102,28 @@ public final class Message {
 
     /** What {@link #parse} reads. Not a copy: do not change it. */
     public byte[] body() {
-        return body;
+        byte[] all = body;
+        if (all != null) {
+            return all;
+        }
+        java.lang.ref.WeakReference<byte[]> known = opened;
+        all = known == null ? null : known.get();
+        if (all == null) {
+            all = Packer.inflate(packed, length);
+            opened = new java.lang.ref.WeakReference<>(all); // while someone reads it
+        }
+        return all;
+    }
+
+    /** What it takes in memory. */
+    public long held() {
+        byte[] small = packed;
+        return small == null ? length : small.length;
     }
 
     public void write(OutputStream out) throws IOException {
-        out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(body.length).array());
-        out.write(body);
+        out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(length).array());
+        out.write(body());
     }
 
     public String type() {
@@ -118,15 +151,19 @@ public final class Message {
     }
 
     public ByteBuffer blob() {
-        return ByteBuffer.wrap(body, blobStart, body.length - blobStart).slice().order(ByteOrder.LITTLE_ENDIAN);
+        return ByteBuffer.wrap(body(), blobStart, length - blobStart).slice().order(ByteOrder.LITTLE_ENDIAN);
+    }
+
+    public int blobSize() {
+        return length - blobStart;
     }
 
     /** A copy of the blob. */
     public byte[] bytes() {
-        return java.util.Arrays.copyOfRange(body, blobStart, body.length);
+        return java.util.Arrays.copyOfRange(body(), blobStart, length);
     }
 
     public int size() {
-        return body.length + 4;
+        return length + 4;
     }
 }

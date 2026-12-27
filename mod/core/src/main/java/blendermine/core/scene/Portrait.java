@@ -73,6 +73,7 @@ public final class Portrait {
                     continue;
                 }
                 float glow = part.material == null ? 0 : Math.max(part.material.emission()[0], Math.max(part.material.emission()[1], part.material.emission()[2]));
+                ByteBuffer pixels = part.image == null ? null : part.image.pixels();   // for as long as this part is drawn
                 for (int i = part.first; i + 2 < part.first + part.count; i += 3) {
                     place(part, i, ct, st, cp, sp, a);
                     place(part, i + 1, ct, st, cp, sp, b);
@@ -81,7 +82,7 @@ public final class Portrait {
                         q[0] = (q[0] - mx) * size + w / 2F;
                         q[1] = h / 2F - (q[1] - my) * size;
                     }
-                    triangle(part, i, a, b, c, tint, through ? Math.min(tint[3], 0.45F) : 1, glow, w, h, color, depth, size);
+                    triangle(part, pixels, i, a, b, c, tint, through ? Math.min(tint[3], 0.45F) : 1, glow, w, h, color, depth, size);
                 }
             }
         }
@@ -114,7 +115,7 @@ public final class Portrait {
         out[2] = near * cp + wz * sp;
     }
 
-    private static void triangle(Part part, int first, float[] a, float[] b, float[] c, float[] tint, float opacity, float glow, int w, int h, int[] color, float[] depth, float size) {
+    private static void triangle(Part part, ByteBuffer pixels, int first, float[] a, float[] b, float[] c, float[] tint, float opacity, float glow, int w, int h, int[] color, float[] depth, float size) {
         float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
         if (Math.abs(area) < 1e-6F) {
             return;
@@ -153,12 +154,12 @@ public final class Portrait {
                     float u = wa * d.getFloat(oa + 12) + wb * d.getFloat(ob + 12) + wc * d.getFloat(oc + 12), v = wa * d.getFloat(oa + 16) + wb * d.getFloat(ob + 16) + wc * d.getFloat(oc + 16);
                     int ix = Math.min((int) ((u - Math.floor(u)) * part.image.width()), part.image.width() - 1), iy = Math.min((int) ((v - Math.floor(v)) * part.image.height()), part.image.height() - 1);
                     int o = (iy * part.image.width() + ix) * 4;
-                    if ((part.image.pixels().get(o + 3) & 255) < 100) {
+                    if ((pixels.get(o + 3) & 255) < 100) {
                         continue;
                     }
-                    r *= (part.image.pixels().get(o) & 255) / 255F;
-                    g *= (part.image.pixels().get(o + 1) & 255) / 255F;
-                    bl *= (part.image.pixels().get(o + 2) & 255) / 255F;
+                    r *= (pixels.get(o) & 255) / 255F;
+                    g *= (pixels.get(o + 1) & 255) / 255F;
+                    bl *= (pixels.get(o + 2) & 255) / 255F;
                 }
                 if (alpha >= 1) {
                     depth[at] = z;

@@ -180,6 +180,7 @@ public final class WaterRenderer {
     private final Map<String, SceneModel> imagesOf = new HashMap<>();
     private Matrix4f projection = new Matrix4f();
     private float partial;
+    private static final Canvases BEHIND = new Canvases("Blenmine behind water", true);
     private RenderTarget behind;
     private ImageTexture white;
     /** Faces of the last frame, and how many frames had some, for the tests. */
@@ -738,7 +739,7 @@ public final class WaterRenderer {
         }
         ImageTexture uploaded = images.computeIfAbsent(prefix + id, key -> new ImageTexture());
         uploaded.update(texture);
-        return uploaded.view();
+        return uploaded.view() == null ? white.view() : uploaded.view();
     }
 
     /** What has gone by for the waves of the scene in Blender ({@link Water.Key#PHASE} and after), then since their story began; null if they are still. */
@@ -797,12 +798,7 @@ public final class WaterRenderer {
         Minecraft mc = Minecraft.getInstance();
         RenderTarget main = mc.gameRenderer.mainRenderTarget();
         try {
-            if (behind == null || behind.width != main.width || behind.height != main.height) {
-                if (behind != null) {
-                    behind.destroyBuffers();
-                }
-                behind = new TextureTarget("Blenmine behind water", main.width, main.height, main.getColorTexture().getFormat(), GpuFormat.D32_FLOAT);
-            }
+            behind = BEHIND.of(main.width, main.height, main.getColorTexture().getFormat());
             behind.copyColorFrom(main);
             behind.copyDepthFrom(main);
             Studio studio = BlenderMineClient.studio();

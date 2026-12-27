@@ -135,6 +135,7 @@ d'image. Un pack de shaders ne connaît la lumière qu'aux sommets : `ShadedBuff
 
 ## Les matériaux en jeu, sans F9
 
+- Images : `Packer` garde chacune compressée, et une seule fois pour tout le jeu ; `ImageTexture` les prépare sur un autre fil et les donne une par une à la carte graphique ; `Canvases` garde une image pour chaque taille dessinée. `Machine` décide du mode léger, `light.py` l'applique dans Blender sans trace dans le projet ni les préférences.
 - `looks.py` lit le matériau : un nombre part en nombre ; une image, même passée par des nœuds simples, est recalculée tout de suite (`Reader`,
   `compose`) : surface = rugosité en rouge, métal en vert, occlusion en bleu ; relief ; lueur ; couleur et opacité. Le reste lève `Painted` et passe
   par `textures.py` (Cycles, UV *Minecraft*). Seuls les liens y sont peints : les nombres du *Principled* restent des nombres.

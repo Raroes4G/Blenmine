@@ -6,6 +6,7 @@ import static net.minecraft.commands.Commands.literal;
 import blendermine.core.client.Bundle;
 import blendermine.core.client.Edition;
 import blendermine.core.client.Installation;
+import blendermine.core.client.Machine;
 import blendermine.core.link.Message;
 import blendermine.core.scene.Voxels;
 import blendermine.core.world.SceneEntry;
@@ -336,6 +337,21 @@ public final class SceneCommands {
                 })))
                 .then(literal("install").requires(SceneCommands::owns).executes(SceneCommands::install)
                         .then(literal("confirm").executes(SceneCommands::installNow)))
+                .then(literal("light").requires(SceneCommands::owns).executes(SceneCommands::light)
+                        .then(argument("choice", StringArgumentType.word()).suggests((context, builder) -> {
+                            for (Machine.Choice one : Machine.Choice.values()) {
+                                builder.suggest(one.name().toLowerCase(java.util.Locale.ROOT));
+                            }
+                            return builder.buildFuture();
+                        }).executes(context -> {
+                            try {
+                                Machine.choose(Machine.Choice.valueOf(StringArgumentType.getString(context, "choice").toUpperCase(java.util.Locale.ROOT)));
+                            } catch (IllegalArgumentException | java.io.IOException e) {
+                                context.getSource().sendFailure(Component.translatable("blendermine.command.light_failed"));
+                                return 0;
+                            }
+                            return light(context);
+                        })))
                 .then(literal("scripts").requires(SceneCommands::owns).then(literal("allow").then(scene((context, scenes, scene) -> {
                     if (scenes.scripts().allow(scene.id())) {
                         done(context, "scripts_allowed", scene.name());
@@ -345,6 +361,12 @@ public final class SceneCommands {
                 }))))
                 .then(literal("import").then(argument("from", BlockPosArgument.blockPos()).then(argument("to", BlockPosArgument.blockPos())
                         .executes(SceneCommands::importBlocks))));
+    }
+
+    /** Whether the images and the shadows are lighter on this computer, and why. */
+    private static int light(CommandContext<CommandSourceStack> context) {
+        done(context, Machine.light() ? "light_on" : "light_off", Machine.choice().name().toLowerCase(java.util.Locale.ROOT), Math.round(Machine.memory() / 1e9));
+        return Machine.light() ? 1 : 0;
     }
 
     /** Where Blender is on the computer of the world, or where it would go: nothing is written. */

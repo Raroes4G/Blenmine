@@ -65,6 +65,7 @@ when its interface is (*Edit > Preferences > Interface > Language*); the titles 
 | `/blenmine versions <scene>`, `restore <scene> <version>` | Shows what was saved, and goes back to it |
 | `/blenmine share <scene>`, `receive <file>` | Puts a scene in a file to give away, or places the one of a file |
 | Dropping a `.blendermine` on the game | Places this scene in front of you |
+| `/blenmine light` | Tells whether light mode is on, for computers with little memory; `on`, `off` or `auto` after it to choose |
 | `/blenmine install` | Tells where Blender is installed; if it is not, where it would be, and offers it |
 | `/blenmine scripts allow <scene>` | Allows the scripts of a scene written elsewhere |
 | `/blenmine item <scene> [count]` | Gives the scene as a survival item |
@@ -704,7 +705,11 @@ the blocks. The rest (cameras, complex nodes, compositing…) stays intact in th
   per frame.
 - Blender add-ons work normally. Those that open their own Windows windows open them outside
   of Minecraft.
-- Blender uses memory of its own, on top of Minecraft: 8 GB of RAM is a minimum.
+- Blender uses memory of its own, on top of Minecraft: 8 GB of RAM is a minimum. Up to 12 GB, **light mode** switches itself on: images of 1024 pixels at
+  most in the world and in Blender (what is saved keeps its size), 128 MB instead of 512 for the shadows of EEVEE, viewports that rest while Blender is not on screen, and Minecraft gives back to
+  Windows the memory that it does not use while Blender is open. `/blenmine light` tells whether it is on, `/blenmine light on`, `off` or `auto` changes it.
+  With a graphics card that has no memory of its own, a scene that is too large can still stop the driver, which ends both programs: close what you do not
+  use, and give Minecraft 3 GB rather than more.
 
 ## Versions
 

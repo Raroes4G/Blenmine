@@ -135,6 +135,7 @@ image. A shader pack knows light at the vertices only: `ShadedBuffer` writes it 
 
 ## Materials in the game, without F9
 
+- Images: `Packer` keeps each one compressed, and once for the whole game; `ImageTexture` makes them ready on another thread and gives them to the graphics card one by one; `Canvases` keeps a picture for each size it is drawn in. `Machine` decides on light mode, `light.py` applies it in Blender without a trace in the project or the preferences.
 - `looks.py` reads the material: a number goes as a number; an image, even one passed through simple nodes, is worked out again at once (`Reader`,
   `compose`): surface = roughness in red, metal in green, occlusion in blue; relief; glow; color and opacity. The rest raises `Painted` and goes
   through `textures.py` (Cycles, UV *Minecraft*). Only links are painted there: the numbers of the *Principled* remain numbers.

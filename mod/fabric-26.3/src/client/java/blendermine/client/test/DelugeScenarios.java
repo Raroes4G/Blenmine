@@ -299,6 +299,18 @@ final class DelugeScenarios {
                     }
                     case "column" -> log(get(() -> column(Integer.parseInt(words[1]), Integer.parseInt(words[2]))));
                     case "square" -> log(get(() -> square(Integer.parseInt(words[1]), Integer.parseInt(words[2]))));
+                    case "shapes" -> log(get(() -> { // each mesh that deforms: the vertices it has, and those of its track
+                        StringBuilder out = new StringBuilder();
+                        for (var one : studio().scenes()) {
+                            var model = one.model();
+                            out.append(one.entry().name()).append(model == null ? " none" : model.animation() == null ? " still" : " animated").append('\n');
+                            for (var mesh : model == null ? java.util.List.<blendermine.core.scene.SceneModel.Mesh>of() : model.meshes()) {
+                                var track = model.animation() == null ? null : model.animation().meshes.get(mesh.id());
+                                out.append("SHAPE ").append(mesh.id()).append(' ').append(mesh.vertices()).append(' ').append(track == null ? "-" : track.vertices()).append('\n');
+                            }
+                        }
+                        return out.toString();
+                    }));
                     case "chat" -> chatCommand(line.strip().substring(5));
                     case "open" -> openBlender();
                     case "close" -> closeBlender();

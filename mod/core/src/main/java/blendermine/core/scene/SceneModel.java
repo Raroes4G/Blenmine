@@ -164,7 +164,12 @@ public final class SceneModel {
 
     /** RGBA8, bottom row first. */
     /** @param frames more than one for a film: the images one after the other, {@code fps} a second */
-    public record Texture(String id, int revision, int width, int height, ByteBuffer pixels, int frames, float fps, Message source) {
+    public record Texture(String id, int revision, int width, int height, int frames, float fps, Message source) {
+        /** Of the first image. It may have to be uncompressed: ask once, not for each pixel. */
+        public ByteBuffer pixels() {
+            return Films.encoded(this) ? Films.frame(this, 0) : source.blob();
+        }
+
         @Override
         public boolean equals(Object other) {
             return this == other; // as a mesh
@@ -353,18 +358,21 @@ public final class SceneModel {
             }
             case "material" -> materials.put(m.string("id"), Material.of(m.json, m));
             case "texture" -> {
-                ByteBuffer pixels = m.blob();
+                int bytes = m.blobSize();
                 int width = m.integer("width"), height = m.integer("height");
                 int frames = Math.max(1, m.integer("frames"));
                 if ("jpeg".equals(m.string("encoding"))) {
-                    if (width < 1 || height < 1 || pixels.capacity() < (frames + 1) * 4) {
+                    if (width < 1 || height < 1 || bytes < (frames + 1) * 4) {
                         throw new IllegalArgumentException("Film shorter than announced");
                     }
-                    pixels = Films.frame(pixels, frames, 0, width, height); // the first image, for who reads its colours
-                } else if (width < 1 || height < 1 || pixels.capacity() < (long) width * height * 4 * frames) {
+                } else if (width < 1 || height < 1 || bytes < (long) width * height * 4 * frames) {
                     throw new IllegalArgumentException("Texture shorter than announced");
                 }
-                textures.put(m.string("id"), new Texture(m.string("id"), ++revision, width, height, pixels, frames, m.number("fps", 10), m));
+                Message kept = blendermine.core.link.Packer.keep(m);
+                Texture known = textures.get(m.string("id"));
+                if (known == null || known.source != kept) { // the same image again: nothing new to draw
+                    textures.put(m.string("id"), new Texture(m.string("id"), ++revision, width, height, frames, m.number("fps", 10), kept));
+                }
             }
             case "objects" -> {
                 ByteBuffer matrices = m.blob();
@@ -617,7 +625,7 @@ public final class SceneModel {
         List<Message> out = new ArrayList<>();
         try (InputStream zip = new BufferedInputStream(new GZIPInputStream(in, 1 << 16), 1 << 16)) {
             for (Message m = Message.read(zip); m != null; m = Message.read(zip)) {
-                out.add(m);
+                out.add(m.type().equals("texture") ? blendermine.core.link.Packer.keep(m) : m);
             }
         }
         return out;

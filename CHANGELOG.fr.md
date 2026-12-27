@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · Français
 
+## 0.13.0-beta.4
+
+- **Plantages sur les ordinateurs qui ont peu de mémoire** (8 Go, et une carte graphique sans mémoire à elle) : avec une grosse scène, la mémoire graphique se remplissait, le pilote graphique ne répondait plus, et Windows fermait Blender et Minecraft ensemble. Plusieurs causes ont disparu :
+  - les images d'une scène étaient gardées non compressées, deux fois dans Minecraft : elles le sont maintenant une seule fois, compressées, et partent petit à petit vers la carte graphique (le jeu ne se fige plus quand une grosse scène apparaît) ;
+  - des images grandes comme l'écran étaient refaites à chaque reflet dessiné ;
+  - Minecraft rend à Windows la mémoire qu'il n'utilise pas tant que Blender est ouvert.
+- **Mode léger**, automatique sur les ordinateurs de 12 Go ou moins : images plus petites sur la carte graphique, moins de place pour les ombres d'EEVEE, et un seul EEVEE au lieu de deux avec F9. Ce qui est enregistré garde sa qualité. `/blenmine light` le dit et le change.
+
 ## 0.13.0-beta.3
 
 - **Des matériaux étaient gris et métalliques dans le jeu** alors qu'ils étaient bons dans Blender : les nœuds et les liens désactivés (touche M), comme dans beaucoup de rigs de personnages, étaient lus comme s'ils étaient actifs. Ils comptent maintenant comme dans Blender.

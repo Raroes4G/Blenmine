@@ -76,7 +76,7 @@ public final class LinkServer implements AutoCloseable {
                 writer.setDaemon(true);
                 writer.start();
                 for (Message message = Message.read(in); message != null; message = Message.read(in)) {
-                    incoming.add(message);
+                    incoming.add(message.type().equals("texture") ? Packer.keep(message) : message);
                 }
                 writer.interrupt();
             } catch (IOException e) {

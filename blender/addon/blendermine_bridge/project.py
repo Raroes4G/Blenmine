@@ -251,6 +251,8 @@ def _lost(_message, _blob):
 
 
 def _leave():
+    from . import light
+    light.leave()
     with window_context():
         bpy.ops.wm.quit_blender()
 
