@@ -7,7 +7,7 @@ English · [Français](README.fr.md)
 The real Blender inside Minecraft: its interface, its tools, its `.blend` files. What you make appears live
 in the world and stays there, even with Blender closed.
 
-Blenmine is neither published not approved by the Blender Foundation, Mojang or Microsoft.
+Blenmine is neither published nor approved by the Blender Foundation, Mojang or Microsoft.
 **Beta**: tested on a single computer; back up your worlds. Most of its code and texts was written by an AI (Claude), directed and tested by a human.
 
 ## Install
