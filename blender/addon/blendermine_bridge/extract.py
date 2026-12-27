@@ -138,49 +138,25 @@ def vertex_positions(obj, depsgraph, mesh_key=None):
 # ---------------------------------------------------------------- materials
 
 
-def _principled(tree):
-    """The shader that gives the surface its look: the Principled BSDF behind the active output."""
-    output = tree.get_output_node('ALL')
-    if output is None or not output.inputs["Surface"].is_linked:
-        return None
-    seen, stack = set(), [output.inputs["Surface"].links[0].from_node]
-    fallback = None
-    while stack:
-        node = stack.pop()
-        if node in seen:
-            continue
-        seen.add(node)
-        if node.type == 'BSDF_PRINCIPLED':
-            return node
-        if node.type in {'BSDF_DIFFUSE', 'EMISSION', 'BSDF_GLASS', 'BSDF_GLOSSY'}:
-            fallback = fallback or node
-        for socket in node.inputs:
-            if socket.is_linked and socket.type == 'SHADER':
-                stack.extend(link.from_node for link in socket.links)
-    return fallback
-
-
-def _image_behind(socket):
+def _image_behind(pin):
     """The first image texture feeding a socket, through mix, curve and colour nodes."""
-    if socket is None or not socket.is_linked:
+    if pin is None:
         return None
-    seen, queue = set(), [link.from_node for link in socket.links]
-    while queue:
-        node = queue.pop(0)
-        if node in seen:
+    seen, queue = set(), [(pin.socket, pin.path)]
+    while queue and len(seen) < 400:
+        node, _out, path, _kinds = looks.feed(*queue.pop(0))
+        if node is None or (node, path) in seen:
             continue
-        seen.add(node)
+        seen.add((node, path))
         if node.type == 'TEX_IMAGE' and node.image is not None:
             return node
-        for other in node.inputs:
-            if other.is_linked:
-                queue.extend(link.from_node for link in other.links)
+        queue.extend((s, path) for s in node.inputs if s.is_linked)
     return None
 
 
-def _ramp_color(socket):
+def _ramp_color(pin):
     """A plain colour standing for a procedural network: what feeds the socket, as far as it is constant."""
-    node = socket.links[0].from_node
+    node = looks.feed(pin.socket, pin.path)[0]
     if node.type == 'RGB':
         return node.outputs[0].default_value[:]
     if node.type == 'VALTORGB':
@@ -205,10 +181,9 @@ def material_info(material):
     }
     image = None
     color = list(material.diffuse_color)
-    tree = material.node_tree
-    shader = _principled(tree) if tree is not None else None
+    shader = looks.shader_of(material)[0]
     if shader is not None:
-        base = shader.inputs.get("Base Color") or shader.inputs.get("Color")
+        base = looks.color_socket(shader)
         if base is not None:
             color = list(base.default_value)
             node = _image_behind(base)
@@ -219,7 +194,7 @@ def material_info(material):
             elif base.is_linked:
                 found = _ramp_color(base)
                 color = list(found) if found else list(material.diffuse_color)
-        alpha = shader.inputs.get("Alpha")
+        alpha = shader.get("Alpha")
         if alpha is not None:
             if alpha.is_linked:
                 info["blend"] = True
@@ -227,14 +202,14 @@ def material_info(material):
                 color[3] = float(alpha.default_value)
                 info["blend"] = info["blend"] or color[3] < 0.999
         for key, name in (("metallic", "Metallic"), ("roughness", "Roughness")):
-            socket = shader.inputs.get(name)
+            socket = shader.get(name)
             if socket is not None and not socket.is_linked:
                 info[key] = float(socket.default_value)
         if shader.type == 'EMISSION':
-            strength = float(shader.inputs["Strength"].default_value)
+            strength = float(shader.get("Strength").default_value)
             info["emission"] = [min(1.0, c * min(strength, 1.0)) for c in color[:3]]
         else:
-            emission, strength = shader.inputs.get("Emission Color"), shader.inputs.get("Emission Strength")
+            emission, strength = shader.get("Emission Color"), shader.get("Emission Strength")
             if emission is not None and strength is not None:
                 power = min(float(strength.default_value), 1.0)
                 info["emission"] = [min(1.0, c * power) for c in emission.default_value[:3]]

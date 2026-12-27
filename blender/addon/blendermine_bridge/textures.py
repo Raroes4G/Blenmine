@@ -25,7 +25,8 @@ def needed(material):
 def worked_out(material):
     """Its colour is more than one image as it is: what the water, that has one image, cannot show by itself."""
     socket = looks.color_socket(looks.shader_of(material)[0]) if material is not None else None
-    return socket is not None and socket.is_linked and socket.links[0].from_node.type not in {'TEX_IMAGE', 'RGB'}
+    node = looks.feed(socket.socket, socket.path)[0] if socket is not None else None
+    return node is not None and node.type not in {'TEX_IMAGE', 'RGB'}
 
 
 def other_of(image, kind):
@@ -93,16 +94,19 @@ class _Painted:
         self.output = tree.get_output_node('CYCLES') or tree.get_output_node('ALL')
         self.active = tree.nodes.active
         self.made, self.before, self.changed = [], None, False
+        self.opened, self.moved = [], []   # what was added to groups; the links of before
         leaves = looks.leaves_of(material) if layer is not None else []
         leaves = leaves[:looks.MAX_LAYERS] if len(leaves) > 1 else []
         if kind == "relief" and leaves and self.output is not None:  # the relief of this shader alone
             surface = self.output.inputs["Surface"]
             self.before = surface.links[0].from_socket if surface.is_linked else None
-            tree.links.new(leaves[min(layer, len(leaves) - 1)][0].outputs[0], surface)
+            leaf = leaves[min(layer, len(leaves) - 1)][0]
+            tree.links.new(self._out_of_groups(leaf.node.outputs[0], leaf.path), surface)
         if kind != "relief" and self.output is not None:
             surface = self.output.inputs["Surface"]
             self.before = surface.links[0].from_socket if surface.is_linked else None
             self.changed = True
+            self._light(tree, ())
             shine = self._new('ShaderNodeEmission')
             shine.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
             shader, holes = looks.shader_of(material)
@@ -115,16 +119,16 @@ class _Painted:
                 for socket, other in holes:  # what is the same everywhere counts too
                     if not socket.is_linked:
                         shine.inputs["Strength"].default_value *= 1.0 - socket.default_value if other else socket.default_value
-                alone = shader.inputs.get("Alpha") if shader is not None else None
+                alone = shader.get("Alpha") if shader is not None else None
                 if leaves and alone is not None and not alone.is_linked:
                     shine.inputs["Strength"].default_value *= alone.default_value
             if kind == "color" and leaves:  # white if it is a number, which the mix needs
                 own = looks.color_socket(shader)
                 if own is not None and not own.is_linked:
-                    shine.inputs["Color"].default_value = tuple(own.default_value) if shader.type != 'EMISSION' else (0.0, 0.0, 0.0, 1.0)
+                    shine.inputs["Color"].default_value = tuple(own.default_value) if shader.type != 'EMISSION' or looks.drawn(shader) else (0.0, 0.0, 0.0, 1.0)
             if kind == "surface":
                 combine = self._new('ShaderNodeCombineColor')
-                sockets = (shader.inputs.get("Roughness") if shader is not None else None, shader.inputs.get("Metallic") if shader is not None else None,
+                sockets = (shader.get("Roughness", "RoughnessU") if shader is not None else None, shader.get("Metallic") if shader is not None else None,
                            looks.occlusion_socket(material))
                 for channel, socket in zip(("Red", "Green", "Blue"), sockets):
                     combine.inputs[channel].default_value = 1.0
@@ -132,11 +136,12 @@ class _Painted:
                 tree.links.new(combine.outputs[0], shine.inputs["Color"])
             elif kind == "film":
                 shine.inputs["Strength"].default_value = 1.0 / looks.FILM
-                self._follow(shader.inputs.get("Thin Film Thickness") if shader is not None else None, shine.inputs["Color"])
-                if shader is None or "Thin Film Thickness" not in shader.inputs or not shader.inputs["Thin Film Thickness"].is_linked:
+                film = shader.get("Thin Film Thickness") if shader is not None else None
+                self._follow(film, shine.inputs["Color"])
+                if film is None or not film.is_linked:
                     shine.inputs["Strength"].default_value = 1.0
             elif kind == "opacity":
-                alpha = shader.inputs.get("Alpha") if shader is not None else None
+                alpha = shader.get("Alpha") if shader is not None else None
                 last = None
                 for socket, other in [(alpha, False)] + holes:
                     if socket is None or not socket.is_linked:
@@ -156,7 +161,7 @@ class _Painted:
                     last = step.outputs[0]
                 if last is not None:
                     tree.links.new(last, shine.inputs["Color"])
-            elif kind == "glow" or not leaves or shader.type != 'EMISSION':
+            elif kind == "glow" or not leaves or shader.type != 'EMISSION' or looks.drawn(shader):
                 self._follow(looks.color_socket(shader) if kind == "color" else looks.glow_socket(shader), shine.inputs["Color"])
             tree.links.new(shine.outputs[0], surface)
         self.target = self._new('ShaderNodeTexImage')
@@ -169,10 +174,55 @@ class _Painted:
         return node
 
     def _follow(self, socket, into):
-        if socket is not None and socket.is_linked:
-            self.tree.links.new(socket.links[0].from_socket, into)
+        if socket is not None:
+            node, out, path, _kinds = looks.feed(socket.socket, socket.path)
+            if node is not None:
+                self.tree.links.new(self._out_of_groups(out, path), into)
+
+    def _out_of_groups(self, out, path):
+        """An output that is in groups, brought out of them by outputs that these get for a moment."""
+        for group in reversed(path):
+            inside = group.node_tree
+            if not inside.is_editable:
+                raise RuntimeError("its group %s is in another file" % inside.name)
+            kind = {'RGBA': "NodeSocketColor", 'VECTOR': "NodeSocketVector", 'SHADER': "NodeSocketShader"}.get(out.type, "NodeSocketFloat")
+            item = inside.interface.new_socket(name="Blenmine", in_out='OUTPUT', socket_type=kind)
+            self.opened.append((inside, item))
+            end = next(n for n in inside.nodes if n.type == 'GROUP_OUTPUT' and n.is_active_output)
+            inside.links.new(out, next(s for s in end.inputs if s.identifier == item.identifier))
+            out = next(s for s in group.outputs if s.identifier == item.identifier)
+        return out
+
+    def _light(self, tree, path):
+        """Cycles does not know Shader to RGB: the colour of the shader takes its place, as in looks.py."""
+        for node in list(tree.nodes):
+            if node.type == 'GROUP' and node.node_tree is not None and len(path) < 6 and node.node_tree.is_editable:
+                self._light(node.node_tree, path + (node,))
+            elif node.type == 'SHADERTORGB' and not node.mute and any(s.is_linked for s in node.outputs):
+                color = looks.color_socket(looks.first_shader(node.inputs[0], path))
+                source, out, where, _kinds = looks.feed(color.socket, color.path) if color is not None else (None, None, path, ())
+                if source is None or where != path:
+                    plain = tree.nodes.new('ShaderNodeRGB')
+                    plain.outputs[0].default_value = (tuple(color.default_value)[:3] if color is not None and source is None else (1.0, 1.0, 1.0)) + (1.0,)
+                    self.moved.append((tree, plain, None, None))
+                    out = plain.outputs[0]
+                whole = tree.nodes.new('ShaderNodeValue')
+                whole.outputs[0].default_value = 1.0
+                self.moved.append((tree, whole, None, None))
+                for own, other in zip(node.outputs, (out, whole.outputs[0])):
+                    for target in [link.to_socket for link in own.links]:
+                        self.moved.append((tree, None, own, target))
+                        tree.links.new(other, target)
 
     def restore(self):
+        for inside, item in reversed(self.opened):
+            inside.interface.remove(item)
+        for tree, node, own, target in reversed(self.moved):
+            if node is None:
+                tree.links.new(own, target)
+            else:
+                tree.nodes.remove(node)
+        self.opened, self.moved = [], []
         if self.before is not None:
             self.tree.links.new(self.before, self.output.inputs["Surface"])
         for node in self.made:
@@ -392,7 +442,7 @@ def _state_of(obj):
     from . import ambiance
     materials = sorted({slot.material for slot in obj.material_slots if slot.material is not None}, key=lambda m: m.name_full)
     # the numbers of the shader itself are not painted: they go to the game as they are, at once
-    parts = [NOW] + [(m.name_full, ambiance._signature(m.node_tree, without='BSDF_PRINCIPLED') if m.node_tree is not None else "") for m in materials]
+    parts = [NOW] + [3 for m in materials if looks.beyond(m.node_tree)] + [(m.name_full, ambiance._signature(m.node_tree, without='BSDF_PRINCIPLED') if m.node_tree is not None else "") for m in materials]
     import hashlib
     return hashlib.blake2b(repr((parts, len(obj.data.polygons), len(obj.data.vertices), obj.data.name_full)).encode(), digest_size=12).hexdigest()
 

@@ -223,6 +223,123 @@ final class MaterialScenarios {
         leaveWorld();
     }
 
+    /** Materials made as those of characters often are: shaders that are switched off (M), or in groups, or whose light is turned into a colour. */
+    static void rigs() throws Exception {
+        newWorld();
+        openBlender();
+        blender("""
+                import bpy
+                import numpy as np
+                for o in list(bpy.data.objects):
+                    if o.type == 'MESH' and not o.get('blendermine_reference'):
+                        bpy.data.objects.remove(o)
+                def blank(name):
+                    m = bpy.data.materials.new(name); t = m.node_tree; t.nodes.clear()
+                    return m, t, t.nodes.new('ShaderNodeOutputMaterial')
+                def cube(x, m):
+                    bpy.ops.mesh.primitive_cube_add(size=1.8, location=(x, 0, 1.2)); o = bpy.context.object; o.name = m.name; o.data.materials.append(m)
+                data = np.ones((8, 8, 4), dtype=np.float32); data[..., :3] = (0.75, 0.1, 0.1); data[:4, :, :3] = (0.1, 0.15, 0.8)
+                skin = bpy.data.images.new('peau', 8, 8, alpha=True); skin.pixels.foreach_set(data.ravel()); skin.update(); skin.pack()
+                m, t, end = blank('Rig'); n, l = t.nodes.new, t.links.new
+                x, d, g, c, a, b = n('ShaderNodeTexImage'), n('ShaderNodeBsdfDiffuse'), n('ShaderNodeBsdfAnisotropic'), n('ShaderNodeBsdfTransparent'), n('ShaderNodeMixShader'), n('ShaderNodeMixShader')
+                x.image = skin; x.interpolation = 'Closest'; g.inputs['Roughness'].default_value = 0.316; g.mute = b.mute = True; b.name = 'Reflets'; g.name = 'Brillant'
+                l(x.outputs[0], d.inputs[0]); l(x.outputs[1], a.inputs[0]); l(c.outputs[0], a.inputs[1]); l(d.outputs[0], a.inputs[2]); l(a.outputs[0], b.inputs[1]); l(g.outputs[0], b.inputs[2]); l(b.outputs[0], end.inputs[0])
+                b.inputs[0].default_value = 0.9
+                cube(-6, m)
+                tree = bpy.data.node_groups.new('Peinture', 'ShaderNodeTree')
+                tree.interface.new_socket('Tint', in_out='INPUT', socket_type='NodeSocketColor'); tree.interface.new_socket('Shader', in_out='OUTPUT', socket_type='NodeSocketShader')
+                i, o, s = tree.nodes.new('NodeGroupInput'), tree.nodes.new('NodeGroupOutput'), tree.nodes.new('ShaderNodeBsdfPrincipled')
+                s.name = 'Fond'; s.inputs['Roughness'].default_value = 0.7; tree.links.new(i.outputs[0], s.inputs['Base Color']); tree.links.new(s.outputs[0], o.inputs[0])
+                m, t, end = blank('Groupe'); q = t.nodes.new('ShaderNodeGroup'); q.node_tree = tree; q.inputs[0].default_value = (0.05, 0.6, 0.1, 1); t.links.new(q.outputs[0], end.inputs[0])
+                cube(-3, m)
+                def cartoon(name, source):
+                    m, t, end = blank(name); d, r, w, e = (t.nodes.new(k) for k in ('ShaderNodeBsdfDiffuse', 'ShaderNodeShaderToRGB', 'ShaderNodeValToRGB', 'ShaderNodeEmission'))
+                    t.links.new(d.outputs[0], r.inputs[0]); t.links.new(e.outputs[0], end.inputs[0])
+                    if source is None:
+                        w.color_ramp.interpolation = 'CONSTANT'; w.color_ramp.elements[0].color = (0.2, 0.1, 0, 1); w.color_ramp.elements[1].color = (0.9, 0.5, 0.02, 1); w.color_ramp.elements[1].position = 0.4
+                        t.links.new(r.outputs[0], w.inputs[0]); t.links.new(w.outputs[0], e.inputs[0])
+                    else:
+                        k = t.nodes.new(source); k.inputs['Color1'].default_value = (0.8, 0.05, 0.05, 1); k.inputs['Color2'].default_value = (0.05, 0.05, 0.8, 1); k.inputs['Scale'].default_value = 2
+                        t.links.new(k.outputs[0], d.inputs[0]); t.links.new(r.outputs[0], e.inputs[0])
+                    return m
+                cube(0, cartoon('Dessin', None)); cube(3, cartoon('Dessin a carreaux', 'ShaderNodeTexChecker'))
+                m, t, end = blank('Translucide'); d = t.nodes.new('ShaderNodeBsdfTranslucent'); d.inputs[0].default_value = (0.05, 0.5, 0.6, 1); t.links.new(d.outputs[0], end.inputs[0])
+                cube(6, m)
+                """);
+        check("the pattern is painted", FeatureScenarios.waitFor(40, "answer = bpy.data.objects['Dessin a carreaux'].blendermine_texture is not None", "True"::equals));
+        sleep(1000);
+        SceneModel.Material rig = find("Rig"), group = find("Groupe"), cartoon = find("Dessin");
+        check("the rig is matt, with its skin", rig != null && rig.metallic() == 0 && rig.roughness() == 1 && rig.texture().equals("peau") && rig.nearest());
+        check("what is in the group is read", group != null && Math.abs(group.roughness() - 0.7F) < 0.01F && group.color()[1] > 2 * group.color()[0]);
+        check("the cartoon has its colour and does not shine", cartoon != null && cartoon.color()[0] > 0.9F && cartoon.color()[2] < 0.3F && cartoon.finish().shine()[0] == 0);
+        blender("import bpy\nn = bpy.data.materials['Rig'].node_tree.nodes\nn['Reflets'].mute = n['Brillant'].mute = False\n");
+        check("switched on in Blender, the metal is there at once", until(8, () -> find("Rig").metallic() > 0.5F));
+        blender("import bpy\nn = bpy.data.materials['Rig'].node_tree.nodes\nn['Reflets'].mute = n['Brillant'].mute = True\n");
+        check("and gone when it is switched off", until(8, () -> find("Rig").metallic() == 0));
+        blender("import bpy\nbpy.data.node_groups['Peinture'].nodes['Fond'].inputs['Roughness'].default_value = 0.4\n");
+        check("a slider inside of the group arrives", until(8, () -> Math.abs(find("Groupe").roughness() - 0.4F) < 0.01F));
+        closeBlender();
+        var entry = scene().entry();
+        command("gamemode spectator @a");
+        teleport(entry.x(), entry.y() + 0.2, entry.z() + 6.5, 180, 0);
+        sleep(6000);
+        shot("mat_20_rigs");
+        teleport(entry.x() - 6, entry.y() - 0.4, entry.z() + 3.2, 180, 0);
+        sleep(2500);
+        shot("mat_21_rig");
+        double[] low = patch(0.5, 0.62, 12), high = patch(0.5, 0.38, 12);
+        log("skin above " + text(high) + ", below " + text(low));
+        check("the two colours of the skin are seen", (high[0] > 2 * high[2]) != (low[0] > 2 * low[2]) && (high[2] > 1.5 * high[0]) != (low[2] > 1.5 * low[0]));
+        teleport(entry.x() - 3, entry.y() - 0.4, entry.z() + 3.2, 180, 0);
+        sleep(2500);
+        double[] green = patch(0.5, 0.5, 12);
+        check("the group is green: " + text(green), green[1] > 1.1 * green[0] && green[1] > 1.1 * green[2]); // a pack may wash colours out
+        teleport(entry.x(), entry.y() + 0.2, entry.z() + 6.5, 180, 0);
+        key(com.mojang.blaze3d.platform.InputConstants.KEY_F9);
+        sleep(mc.getFps() < 40 ? 9000 : 25000);
+        shot("mat_22_rigs_f9");
+        key(com.mojang.blaze3d.platform.InputConstants.KEY_F9);
+        command("gamemode creative @a");
+        leaveWorld();
+    }
+
+    /** The objects of the file {@code file.blend} of the run folder, as they are in the game and with F9. */
+    static void file() throws Exception {
+        newWorld();
+        openBlender();
+        blender("""
+                import bpy
+                for o in list(bpy.data.objects):
+                    if o.type == 'MESH' and not o.get('blendermine_reference'):
+                        bpy.data.objects.remove(o)
+                with bpy.data.libraries.load('HERE/file.blend') as (a, b):
+                    b.objects = [n for n in a.objects]
+                for o in b.objects:
+                    if o is not None and o.name not in bpy.context.scene.collection.all_objects:
+                        bpy.context.scene.collection.objects.link(o)
+                """.replace("HERE", java.nio.file.Path.of("").toAbsolutePath().toString().replace('\\', '/')));
+        sleep(15000);
+        log(ask("""
+                import mathutils
+                box = [o.matrix_world @ mathutils.Vector(c) for o in bpy.context.scene.objects if o.type == 'MESH' and o.visible_get() and not o.get('blendermine_reference') for c in o.bound_box]
+                answer = [tuple(round(f(v[i] for v in box), 2) for i in range(3)) for f in (min, max)]
+                """, 20));
+        closeBlender();
+        var entry = scene().entry();
+        command("gamemode spectator @a");
+        for (int i = 0; i < 2; i++) {
+            teleport(entry.x(), entry.y() + 0.4, entry.z() + (i == 0 ? 5 : 2.5), 180, 5);
+            sleep(5000);
+            shot("file_" + i);
+        }
+        key(com.mojang.blaze3d.platform.InputConstants.KEY_F9);
+        sleep(mc.getFps() < 40 ? 9000 : 30000);
+        shot("file_f9");
+        key(com.mojang.blaze3d.platform.InputConstants.KEY_F9);
+        command("gamemode creative @a");
+        leaveWorld();
+    }
+
     /** Sliders move in Blender: the game has the new number at once; and what they change is seen. */
     static void live() throws Exception {
         newWorld();

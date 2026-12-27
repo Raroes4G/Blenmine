@@ -36,9 +36,12 @@ def _output(material_or_world):
 
 def _leaf(socket, depth=0):
     """The first volume shader behind a socket."""
-    if socket is None or not socket.is_linked or depth > 12:
+    if socket is None or depth > 12:
         return None
-    node = socket.links[0].from_node
+    from . import looks
+    node = looks.feed(socket, groups=False)[0]
+    if node is None:
+        return None
     if node.type in LEAVES:
         return node
     for one in node.inputs:

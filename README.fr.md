@@ -604,6 +604,8 @@ les blocs. Le reste (caméras, nœuds complexes, compositing…) reste intact da
   montre ce qui est derrière, un autre verre compris. L'*Anisotropic* d'une image est ramené à sa moyenne. EEVEE ne montre ni
   *Anisotropic* ni *Thin Film* : comparez avec Cycles. Un *Mix Shader* se fait en couches, l'une sur l'autre (quatre au plus). Les images d'un même
   matériau doivent être posées de la même façon (même UV, même *Mapping*) ; sinon elles sont converties.
+  Les shaders autres que le *Principled BSDF* sont dessinés au plus près : *Toon*, *Translucent*, *Subsurface Scattering* et *Sheen* comme une couleur mate ;
+  *Shader to RGB* comme sa couleur en pleine lumière, sans les bandes d'ombre du dessin animé (F9 les montre).
 - Une animation qui change le nombre de sommets (fluide, fracture, nœuds) garde un maillage entier par image, compressé ; au-delà de 256 Mo, une image
   sur deux, sur quatre… Au-delà de 3000 images, l'animation est échantillonnée ; quand les déformations dépassent 160 Mo,
   elles sont gardées une image sur deux, sur trois…, et le jeu passe de l'une à l'autre en douceur.
@@ -731,6 +733,7 @@ Depuis `mod\` :
 - `.\gradlew.bat :core:crashProbe` : un Blender qui plante ou se fige ne reste jamais en mémoire (4 minutes) ;
 - `.\gradlew.bat :core:physicsProbe` : la physique, sans Blender ni Minecraft ;
 - `runtime\blendermine-blender.exe -b --factory-startup --python blender\tests\english.py -- en_US` : il ne reste pas de français dans un Blender en anglais (`fr_FR` : ce qui est traduit) ;
+- `runtime\blendermine-blender.exe -b --factory-startup --python blender\tests\materials.py` : les nœuds des matériaux sont lus comme Blender les lit (désactivés, dans des groupes, autres shaders) ;
 - `:fabric-26.3:prodClient -PbmTest=b_mod_after -PbmMods=<mod exporté> -PbmRuntime=C:/none` : un mod exporté, seul et sans Blender (`h_mod_after` : avec ses scripts, et sa génération du monde) ;
   `-PbmTest=b_bundle -PbmMods=<jar complet> -PbmRuntimes=<dossier vide>` : l'installation en un seul fichier.
 

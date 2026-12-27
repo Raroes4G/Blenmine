@@ -31,7 +31,7 @@ def _socket(material):
     if socket is None or not socket.is_linked:
         return None, None
     from . import looks
-    return socket, looks._behind(socket)
+    return socket, looks.feed(socket, groups=False)[0]
 
 
 def wanted(obj):

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · Français
 
+## 0.13.0-beta.3
+
+- **Des matériaux étaient gris et métalliques dans le jeu** alors qu'ils étaient bons dans Blender : les nœuds et les liens désactivés (touche M), comme dans beaucoup de rigs de personnages, étaient lus comme s'ils étaient actifs. Ils comptent maintenant comme dans Blender.
+- Les shaders placés dans des groupes de nœuds sont lus, avec leur couleur, leur rugosité, leur métal et leurs images ; avant, l'objet était gris uni.
+- *Subsurface Scattering*, *Translucent*, *Toon*, *Sheen*, *Hair* et *Specular BSDF* gardent leur couleur. *Shader to RGB* (matériaux de dessin animé) montre sa couleur en pleine lumière.
+- Pour une scène enregistrée avec une version d'avant : ouvrez-la une fois dans Blender (F8) et enregistrez-la, ses matériaux sont relus.
+
 ## 0.13.0-beta.2
 
 - Édition CurseForge : le bouton télécharge directement le Blender de Blenmine, et le jeu l'ouvre tout seul une fois extrait.

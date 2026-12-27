@@ -104,6 +104,8 @@ final class Scenarios {
             case "m_look" -> MaterialScenarios.gallery(false);
             case "m_cost" -> MaterialScenarios.cost();
             case "m_live" -> MaterialScenarios.live();
+            case "m_rigs" -> MaterialScenarios.rigs();
+            case "m_file" -> MaterialScenarios.file();
             case "f_render" -> FeatureScenarios.render();
             case "f_world" -> FeatureScenarios.world();
             case "f_creatures" -> FeatureScenarios.creatures();

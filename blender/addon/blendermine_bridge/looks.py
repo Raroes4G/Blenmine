@@ -31,6 +31,93 @@ class Painted(Exception):
     """Only Blender can work this out: it is to be painted."""
 
 
+def feed(socket, path=(), groups=True):
+    """What gives a socket its value, as Blender works it out: past reroutes and into groups, and past the nodes and links that
+    are switched off (M), which let one input through or nothing at all.
+
+    Returns (node, its output, path, kinds), or (None, the socket whose own value counts, path, kinds). A path is the group nodes one is in;
+    the kinds are those of the sockets on the way, the one asked for first."""
+    kinds = [socket.type]
+    asked = (socket, path, 1)   # the last one with a value of its own, if what feeds it leads nowhere
+    loose = False
+    for _step in range(2000):
+        link = next((l for l in socket.links if l.is_valid and not l.is_muted), None) if socket.is_linked else None
+        if link is None:
+            if loose:
+                socket, path, count = asked
+                return None, socket, path, kinds[:count]
+            return None, socket, path, kinds
+        node, out = link.from_node, link.from_socket
+        kinds.append(out.type)
+        if node.type == 'REROUTE':
+            socket, loose = node.inputs[0], True
+        elif node.mute:
+            socket = next((l.from_socket for l in node.internal_links if l.to_socket == out), None)
+            if socket is None:
+                socket, path, count = asked
+                return None, socket, path, kinds[:count]
+            loose = True
+        elif groups and node.type == 'GROUP' and node.node_tree is not None and len(path) < 16:
+            end = next((n for n in node.node_tree.nodes if n.type == 'GROUP_OUTPUT' and n.is_active_output), None)
+            inner = next((s for s in end.inputs if s.identifier == out.identifier), None) if end is not None else None
+            if inner is None:
+                return node, out, path, kinds
+            socket, path, loose = inner, path + (node,), False
+        elif groups and node.type == 'GROUP_INPUT' and path:
+            outer = next((s for s in path[-1].inputs if s.identifier == out.identifier), None)
+            if outer is None:
+                return node, out, path, kinds
+            socket, path, loose = outer, path[:-1], False
+        else:
+            return node, out, path, kinds
+        kinds.append(socket.type)
+        if not loose:
+            asked = (socket, path, len(kinds))
+    return None, asked[0], asked[1], kinds[:asked[2]]
+
+
+class Pin:
+    """An input of a shader, that may be in a group."""
+    __slots__ = ("socket", "path")
+
+    def __init__(self, socket, path=()):
+        self.socket, self.path = socket, path
+
+    @property
+    def type(self):
+        return self.socket.type
+
+    @property
+    def is_linked(self):
+        """Whether a node gives its value; a plugged node that is switched off does not."""
+        return feed(self.socket, self.path)[0] is not None
+
+    @property
+    def default_value(self):
+        """Its value if no node gives it; of the kind of this socket."""
+        node, found, _path, kinds = feed(self.socket, self.path)
+        value = (found if node is None else self.socket).default_value
+        many = hasattr(self.socket.default_value, "__len__")
+        if many and not hasattr(value, "__len__"):
+            return [float(value)] * 3 + [1.0] * (len(self.socket.default_value) - 3)
+        if not many and hasattr(value, "__len__"):
+            return _convert(_constant(list(value)[:3]), kinds[-1], self.type).numbers()[0]
+        return value
+
+
+class Shader:
+    """A shader node and the groups it is in."""
+    __slots__ = ("node", "path", "type")
+
+    def __init__(self, node, path=()):
+        self.node, self.path, self.type = node, path, node.type
+
+    def get(self, *names):
+        """The first of these inputs that it has."""
+        found = next((self.node.inputs[n] for n in names if n in self.node.inputs), None)
+        return None if found is None else Pin(found, self.path)
+
+
 class Value:
     """A number, a vector or a colour, for each pixel or for all of them. The last axis has 1 or 3 of them."""
     __slots__ = ("key", "images", "make")
@@ -162,22 +249,24 @@ class Reader:
         self.depth = 0
 
     def socket(self, socket, path=()):
-        link = next((l for l in socket.links if l.is_valid and not l.is_muted), None) if socket.is_linked else None
-        if link is None:
-            if not hasattr(socket, "default_value"):
+        if isinstance(socket, Pin):
+            socket, path = socket.socket, socket.path
+        node, found, path, kinds = feed(socket, path)
+        if node is None:
+            if not hasattr(found, "default_value"):
                 raise Painted("no value")
-            value = socket.default_value
-            if socket.type in {'RGBA', 'VECTOR', 'ROTATION'}:
-                return _constant(list(value)[:3])
-            return _constant(float(value))
-        self.depth += 1
-        if self.depth > 400:
-            raise Painted("too many nodes")
-        return _convert(self.output(link.from_node, link.from_socket, path), link.from_socket.type, socket.type)
+            value = found.default_value
+            made = _constant(list(value)[:3] if found.type in {'RGBA', 'VECTOR', 'ROTATION'} else float(value))
+        else:
+            self.depth += 1
+            if self.depth > 400:
+                raise Painted("too many nodes")
+            made = self.output(node, found, path)
+        for target, source in zip(kinds[-2::-1], kinds[:0:-1]):
+            made = _convert(made, source, target)
+        return made
 
     def output(self, node, out, path):
-        if node.mute:
-            raise Painted("muted node")
         method = getattr(self, "_" + node.type.lower(), None)
         if method is None:
             raise Painted(node.type)
@@ -187,22 +276,13 @@ class Reader:
 
     def _placed(self, socket, path):
         """(UV map, matrix or None) from what feeds the vector of an image."""
-        if not socket.is_linked:
+        node, out, path, _kinds = feed(socket, path)
+        if node is None:
             return "", None
-        link = socket.links[0]
-        node, out = link.from_node, link.from_socket
-        if node.mute:
-            raise Painted("muted node")
-        if node.type == 'REROUTE':
-            return self._placed(node.inputs[0], path)
         if node.type == 'UVMAP' and not node.from_instancer:
             return node.uv_map, None
         if node.type == 'TEX_COORD' and out.identifier == 'UV' and not node.from_instancer:
             return "", None
-        if node.type == 'GROUP_INPUT' and path:
-            outer = next((s for s in path[-1].inputs if s.identifier == out.identifier), None)
-            if outer is not None:
-                return self._placed(outer, path[:-1])
         if node.type == 'MAPPING' and node.vector_type != 'NORMAL':
             name, inner = self._placed(node.inputs["Vector"], path)
             location = self.socket(node.inputs["Location"], path) if node.vector_type != 'VECTOR' else _constant([0, 0, 0])
@@ -226,10 +306,6 @@ class Reader:
 
     # ------------------------------------------------------------ nodes
 
-    def _reroute(self, node, _out, path):
-        value = self.socket(node.inputs[0], path)
-        return value
-
     def _rgb(self, _node, out, _path):
         return _constant(list(out.default_value)[:3])
 
@@ -244,20 +320,13 @@ class Reader:
             raise Painted("geometry")
         return _constant(0.0)
 
-    def _group(self, node, out, path):
-        if node.node_tree is None or len(path) > 8:
-            raise Painted("group")
-        end = next((n for n in node.node_tree.nodes if n.type == 'GROUP_OUTPUT' and n.is_active_output), None)
-        socket = next((s for s in end.inputs if s.identifier == out.identifier), None) if end is not None else None
-        if socket is None:
-            raise Painted("group")
-        return self.socket(socket, path + (node,))
-
-    def _group_input(self, _node, out, path):
-        socket = next((s for s in path[-1].inputs if s.identifier == out.identifier), None) if path else None
-        if socket is None:
-            raise Painted("group")
-        return _convert(self.socket(socket, path[:-1]), socket.type, out.type)
+    def _shadertorgb(self, node, out, path):
+        """The light on a shader, as a colour (drawings, cartoons): as if it was in full light."""
+        if out.identifier == 'Alpha':
+            return _constant(1.0)
+        shader = first_shader(node.inputs[0], path)
+        color = color_socket(shader)
+        return _constant([1.0, 1.0, 1.0]) if color is None else self.socket(color)
 
     def _tex_image(self, node, out, path):
         image = node.image
@@ -417,37 +486,65 @@ class Reader:
 # ---------------------------------------------------------------- the shader
 
 
-def _behind(socket):
-    """The node that feeds a socket, past the reroutes."""
-    while socket is not None and socket.is_linked:
-        node = socket.links[0].from_node
-        if node.type != 'REROUTE':
-            return node
-        socket = node.inputs[0]
-    return None
+def first_shader(socket, path=()):
+    """The shader that gives a surface its look, as far as one can stand for all: the first Principled BSDF, or else the first one that is known."""
+    seen, stack, fallback = set(), [(socket, path)], None
+    while stack and len(seen) < 400:
+        node, _out, where, _kinds = feed(*stack.pop())
+        if node is None or (node, where) in seen:
+            continue
+        seen.add((node, where))
+        if node.type == 'BSDF_PRINCIPLED':
+            return Shader(node, where)
+        if node.type in _SHADERS:
+            fallback = fallback or Shader(node, where)
+        else:
+            stack.extend((s, where) for s in reversed(node.inputs) if s.type == 'SHADER')
+    return fallback
+
+
+def drawn(shader):
+    """Whether it shines with the light that another shader gets, turned into a colour: cartoons are made so."""
+    if shader is None or shader.type != 'EMISSION':
+        return False
+    color = shader.get("Color")
+    seen, stack = set(), [(color.socket, color.path)]
+    while stack and len(seen) < 400:
+        node, _out, path, _kinds = feed(*stack.pop())
+        if node is None or (node, path) in seen:
+            continue
+        if node.type == 'SHADERTORGB':
+            return True
+        seen.add((node, path))
+        stack.extend((s, path) for s in node.inputs if s.is_linked)
+    return False
+
+
+def _output_of(material):
+    tree = material.node_tree if material is not None else None
+    return tree.get_output_node('ALL') if tree is not None else None
 
 
 def shader_of(material):
-    """(the shader of the surface, what its opacity is multiplied with: [(factor socket, whether it is 1 - factor)])"""
-    tree = material.node_tree if material is not None else None
-    end = tree.get_output_node('ALL') if tree is not None else None
+    """(the shader of the surface, what its opacity is multiplied with: [(factor, whether it is 1 - factor)])"""
+    end = _output_of(material)
     if end is None:
         return None, []
     holes = []
-    node = _behind(end.inputs["Surface"])
+    at = (end.inputs["Surface"], ())
+    node, _out, path, _kinds = feed(*at)
     while node is not None and node.type == 'MIX_SHADER':  # Transparent mixed with the rest: the usual way to cut a hole
-        first, second = _behind(node.inputs[1]), _behind(node.inputs[2])
+        first, second = feed(node.inputs[1], path)[0], feed(node.inputs[2], path)[0]
         if first is not None and first.type == 'BSDF_TRANSPARENT':
-            holes.append((node.inputs[0], False))
-            node = second
+            holes.append((Pin(node.inputs[0], path), False))
+            at = (node.inputs[2], path)
         elif second is not None and second.type == 'BSDF_TRANSPARENT':
-            holes.append((node.inputs[0], True))
-            node = first
+            holes.append((Pin(node.inputs[0], path), True))
+            at = (node.inputs[1], path)
         else:
             break
-    if node is not None and node.type in _SHADERS:
-        return node, holes
-    return extract._principled(tree), holes
+        node, _out, path, _kinds = feed(*at)
+    return first_shader(*at), holes
 
 
 MAX_LAYERS = 4
@@ -455,33 +552,36 @@ MAX_LAYERS = 4
 
 def leaves_of(material):
     """[(shader, what its part is multiplied with)] of all the shaders that Mix Shader and Add Shader put together. Factors as in shader_of()."""
-    tree = material.node_tree if material is not None else None
-    end = tree.get_output_node('ALL') if tree is not None else None
+    end = _output_of(material)
     if end is None:
         return []
     found = []
 
-    def follow(node, parts, depth):
+    def follow(socket, path, parts, depth):
+        node, _out, path, _kinds = feed(socket, path)
         if node is None or depth > 12:
             return
-        if node.type == 'MIX_SHADER' and not node.mute:
-            follow(_behind(node.inputs[1]), parts + [(node.inputs[0], True)], depth + 1)
-            follow(_behind(node.inputs[2]), parts + [(node.inputs[0], False)], depth + 1)
-        elif node.type == 'ADD_SHADER' and not node.mute:
-            follow(_behind(node.inputs[0]), parts, depth + 1)
-            follow(_behind(node.inputs[1]), parts, depth + 1)
+        if node.type == 'MIX_SHADER':
+            factor = Pin(node.inputs[0], path)
+            follow(node.inputs[1], path, parts + [(factor, True)], depth + 1)
+            follow(node.inputs[2], path, parts + [(factor, False)], depth + 1)
+        elif node.type == 'ADD_SHADER':
+            follow(node.inputs[0], path, parts, depth + 1)
+            follow(node.inputs[1], path, parts, depth + 1)
         elif node.type in _SHADERS and not any(factor.is_linked is False and abs(float(factor.default_value) - (1.0 if other else 0.0)) < 1e-4 for factor, other in parts):
-            found.append((node, parts))
-    follow(_behind(end.inputs["Surface"]), [], 0)
+            found.append((Shader(node, path), parts))
+    follow(end.inputs["Surface"], (), [], 0)
     return found
 
 
-_SHADERS = {'BSDF_PRINCIPLED', 'BSDF_DIFFUSE', 'BSDF_GLOSSY', 'BSDF_METALLIC', 'BSDF_GLASS', 'BSDF_REFRACTION', 'EMISSION'}
+# those that the game shows as a plain matt colour
+_MATT = {'BSDF_DIFFUSE', 'EMISSION', 'SUBSURFACE_SCATTERING', 'BSDF_TRANSLUCENT', 'BSDF_TOON', 'BSDF_SHEEN'}
+_SHADERS = _MATT | {'BSDF_PRINCIPLED', 'BSDF_GLOSSY', 'BSDF_METALLIC', 'BSDF_GLASS', 'BSDF_REFRACTION', 'EEVEE_SPECULAR', 'BSDF_HAIR', 'BSDF_HAIR_PRINCIPLED'}
 _COLORS = ("Base Color", "Color")
 
 
 def color_socket(shader):
-    return None if shader is None else next((shader.inputs[n] for n in _COLORS if n in shader.inputs), None)
+    return None if shader is None else shader.get(*_COLORS)
 
 
 def occlusion_socket(material):
@@ -489,14 +589,15 @@ def occlusion_socket(material):
     tree = material.node_tree if material is not None else None
     for node in tree.nodes if tree is not None else ():
         if node.type == 'GROUP' and node.node_tree is not None and node.node_tree.name.split(".")[0] in {"glTF Material Output", "glTF Settings"}:
-            return node.inputs.get("Occlusion")
+            found = node.inputs.get("Occlusion")
+            return None if found is None or node.mute else Pin(found)
     return None
 
 
 def glow_socket(shader):
     if shader is None:
         return None
-    return shader.inputs.get("Color") if shader.type == 'EMISSION' else shader.inputs.get("Emission Color")
+    return shader.get("Color") if shader.type == 'EMISSION' else shader.get("Emission Color", "Emissive Color")
 
 
 class Look:
@@ -504,6 +605,7 @@ class Look:
         self.numbers = {}       # what goes in the message as it is
         self.color = [0.8, 0.8, 0.8]
         self.maps = {}          # kind -> Value, or tuple of Values
+        self.lit = False        # its colour is the light on a shader, turned into a colour
         self.painted = set()    # the kinds that only Blender can work out
         self.reasons = []
         self.place = ("", None)
@@ -517,7 +619,7 @@ class Look:
 
 
 def _socket(shader, *names):
-    return None if shader is None else next((shader.inputs[n] for n in names if n in shader.inputs), None)
+    return None if shader is None else shader.get(*names)
 
 
 def read(material):
@@ -544,7 +646,7 @@ def _read_layers(material, leaves):
     for shader, factors in leaves:
         one = _read(material, shader, [], reader)
         one.factors, one.shader = factors, shader
-        if shader.type == 'EMISSION' and one.base is not None:
+        if shader.type == 'EMISSION' and one.base is not None and not one.lit:
             one.base = _constant([0.0, 0.0, 0.0])   # it gives light, and shows none of what falls on it
         parts = [one.opacity]
         for socket, other in factors:
@@ -627,17 +729,16 @@ def _read_layers(material, leaves):
 
 def _clear(material):
     """Whether something in its mix lets one see through."""
-    end = material.node_tree.get_output_node('ALL')
-    seen, stack = set(), [_behind(end.inputs["Surface"])]
+    seen, stack = set(), [(_output_of(material).inputs["Surface"], ())]
     while stack:
-        node = stack.pop()
-        if node is None or node in seen:
+        node, _out, path, _kinds = feed(*stack.pop())
+        if node is None or (node, path) in seen:
             continue
-        seen.add(node)
+        seen.add((node, path))
         if node.type == 'BSDF_TRANSPARENT':
             return True
         if node.type in {'MIX_SHADER', 'ADD_SHADER'}:
-            stack.extend(_behind(s) for s in node.inputs if s.type == 'SHADER')
+            stack.extend((s, path) for s in node.inputs if s.type == 'SHADER')
     return False
 
 
@@ -668,24 +769,31 @@ def _read(material, shader, holes, reader=None):
             return default
 
     kind = shader.type if shader is not None else None
+    if kind == 'EEVEE_SPECULAR':
+        holes = holes + [(shader.get("Transparency"), True)]
     base = value("color", color_socket(shader), [0.8, 0.8, 0.8]) if shader is not None else _constant(list(material.diffuse_color)[:3])
     alpha = value("color", _socket(shader, "Alpha"), 1.0) if shader is not None else _constant(float(material.diffuse_color[3]))
     for socket, other in holes:
         part = value("color", socket, 1.0)
-        if part is not None and alpha is not None:
+        if part is not None and alpha is not None and not other and alpha.constant and alpha.numbers()[0] == 1.0:
+            alpha = part
+        elif part is not None and alpha is not None:
             alpha = _apply("hole%d" % other, (lambda a, f: a * (1.0 - _clamp(f))) if other else (lambda a, f: a * _clamp(f)), alpha, part)
         else:
             alpha = None
     look.nearest = _closest(color_socket(shader))
     look.base, look.opacity = base, alpha
-    plain = {'BSDF_DIFFUSE': 1.0, 'EMISSION': 1.0}.get(kind, 0.5)
-    rough = value("surface", None if kind in {'BSDF_DIFFUSE', 'EMISSION'} else _socket(shader, "Roughness"), plain)
+    look.lit = drawn(shader)
+    if look.lit:
+        kind = 'BSDF_DIFFUSE'   # it does not shine: it shows the light it gets, in its own way
+    matt = kind in _MATT
+    rough = value("surface", None if matt else _socket(shader, "Roughness", "RoughnessU"), 1.0 if matt else 0.5)
     metal = value("surface", _socket(shader, "Metallic"), 1.0 if kind in {'BSDF_GLOSSY', 'BSDF_METALLIC'} else 0.0)
     look.rough, look.metal = rough, metal
     film = value("surface", _socket(shader, "Thin Film Thickness"), 0.0)
     shade = value("surface", occlusion_socket(material), 1.0)
     glow = value("glow", glow_socket(shader), [0.0, 0.0, 0.0])
-    strength = number(_socket(shader, "Strength") if kind == 'EMISSION' else _socket(shader, "Emission Strength"), 0.0)
+    strength = 1.0 if kind == 'EEVEE_SPECULAR' else number(_socket(shader, "Strength") if kind == 'EMISSION' else _socket(shader, "Emission Strength"), 0.0)
     if strength <= 0.0:
         look.painted.discard("glow")
         glow = _constant([0.0, 0.0, 0.0])
@@ -693,11 +801,11 @@ def _read(material, shader, holes, reader=None):
     # relief: the image of a Normal Map node; its strength stays a number
     relief, force = None, 1.0
     normal = _socket(shader, "Normal")
-    node = _behind(normal)
+    node, _out, path, _kinds = feed(normal.socket, normal.path) if normal is not None else (None, None, (), ())
     if node is not None:
-        if node.type == 'NORMAL_MAP' and node.space == 'TANGENT' and not node.mute:
-            relief = value("relief", node.inputs["Color"], [0.5, 0.5, 1.0])
-            force = number(node.inputs["Strength"], 1.0)
+        if node.type == 'NORMAL_MAP' and node.space == 'TANGENT':
+            relief = value("relief", Pin(node.inputs["Color"], path), [0.5, 0.5, 1.0])
+            force = number(Pin(node.inputs["Strength"], path), 1.0)
             if node.uv_map and reader.place is not None and reader.place[0] not in ("", node.uv_map):
                 look.painted.add("relief")
         else:
@@ -733,13 +841,15 @@ def _read(material, shader, holes, reader=None):
     # what light does at the surface
     ior = max(1.0, number(_socket(shader, "IOR"), 1.5))
     level = number(_socket(shader, "Specular IOR Level"), 0.5) * 2.0
-    numbers["specular"] = 0.0 if kind in {'BSDF_DIFFUSE', 'EMISSION'} else min(1.0, ((ior - 1.0) / (ior + 1.0)) ** 2 * level)
+    numbers["specular"] = 0.0 if matt else min(1.0, ((ior - 1.0) / (ior + 1.0)) ** 2 * level)
+    if kind == 'EEVEE_SPECULAR':
+        numbers["specular"] = min(max(number(shader.get("Specular"), 0.04), 0.0), 1.0)
     numbers["ior"] = ior
     tint = _socket(shader, "Specular Tint")
     numbers["specularTint"] = _color(tint, [1.0, 1.0, 1.0])
     numbers["transmission"] = 1.0 if kind in {'BSDF_GLASS', 'BSDF_REFRACTION'} else number(_socket(shader, "Transmission Weight"), 0.0)
-    numbers["coat"] = number(_socket(shader, "Coat Weight"), 0.0)
-    numbers["coatRoughness"] = number(_socket(shader, "Coat Roughness"), 0.03)
+    numbers["coat"] = number(_socket(shader, "Coat Weight", "Clear Coat"), 0.0)
+    numbers["coatRoughness"] = number(_socket(shader, "Coat Roughness", "Clear Coat Roughness"), 0.03)
     numbers["coatTint"] = _color(_socket(shader, "Coat Tint"), [1.0, 1.0, 1.0])
     numbers["sheen"] = number(_socket(shader, "Sheen Weight"), 0.0)
     numbers["sheenTint"] = _color(_socket(shader, "Sheen Tint"), [1.0, 1.0, 1.0])
@@ -779,13 +889,19 @@ def _brushed(shader, kind, numbers, number):
     else:
         numbers["grain"] = math.sqrt(1.0 - 0.9 * min(max(much, 0.0), 1.0))
     numbers["grainTurn"] = number(_socket(shader, "Anisotropic Rotation", "Rotation"), 0.0)
-    node = _behind(_socket(shader, "Tangent"))
+    tangent = _socket(shader, "Tangent")
+    node = feed(tangent.socket, tangent.path)[0] if tangent is not None else None
     along = 'Z'
     if node is not None and node.type == 'TANGENT':
         along = 'UV' if node.direction_type == 'UV_MAP' else node.axis
     elif node is not None:
         along = 'UV'
     numbers["grainAlong"] = ['UV', 'X', 'Y', 'Z'].index(along)
+
+
+def beyond(tree, depth=0):
+    """Whether the nodes have what was not read, or not well, before 0.13.0: what is switched off, groups, lights turned into colours."""
+    return tree is not None and depth < 6 and any(n.mute or n.type in {'GROUP', 'SHADERTORGB'} for n in tree.nodes)
 
 
 def spread_of(name):
@@ -829,7 +945,7 @@ def _closest(socket):
 
 def _just(socket, base, alpha, opacity):
     """The image that is the colour as it is, if there is one: it goes to the game without a detour, films included."""
-    node = _behind(socket)
+    node = feed(socket.socket, socket.path)[0] if socket is not None else None
     if node is None or node.type != 'TEX_IMAGE' or node.image is None or base.key not in {"%s[%s]" % (k, node.image.name_full) for k in ("srgb", "film")}:
         return None
     if alpha.constant and (opacity > 0.999 or base.key.startswith("film") or node.image.depth in {8, 16, 24, 48, 96}) or alpha.key == "alpha[%s]" % node.image.name_full:

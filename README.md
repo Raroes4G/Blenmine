@@ -604,6 +604,8 @@ the blocks. The rest (cameras, complex nodes, compositing…) stays intact in th
   shows what is behind it, other glass included. The *Anisotropic* of an image is reduced to its average. EEVEE shows neither
   *Anisotropic* nor *Thin Film*: compare with Cycles. A *Mix Shader* is made in layers, one over the other (four at most). The images of one
   material must be laid in the same way (same UV, same *Mapping*); otherwise they are converted.
+  Other shaders than the *Principled BSDF* are drawn near what they are: *Toon*, *Translucent*, *Subsurface Scattering* and *Sheen* as a matt color;
+  *Shader to RGB* as its color in full light, without the bands of shadow of the cartoon (F9 shows them).
 - An animation that changes the number of vertices (fluid, fracture, nodes) keeps a whole mesh per frame, compressed; over 256 MB, one frame
   in two, in four… Over 3000 frames, the animation is sampled; when the deformations exceed 160 MB,
   they are kept one frame in two, in three…, and the game goes smoothly from one to the next.
@@ -731,6 +733,7 @@ From `mod\`:
 - `.\gradlew.bat :core:crashProbe`: a Blender that crashes or is stuck never stays in memory (4 minutes);
 - `.\gradlew.bat :core:physicsProbe`: the physics, without Blender nor Minecraft;
 - `runtime\blendermine-blender.exe -b --factory-startup --python blender\tests\english.py -- en_US`: no French is left in an English Blender (`fr_FR`: what is translated);
+- `runtime\blendermine-blender.exe -b --factory-startup --python blender\tests\materials.py`: the nodes of materials are read as Blender reads them (switched off, in groups, other shaders);
 - `:fabric-26.3:prodClient -PbmTest=b_mod_after -PbmMods=<exported mod> -PbmRuntime=C:/none`: an exported mod, alone and without Blender (`h_mod_after`: with its scripts, and its world generation);
   `-PbmTest=b_bundle -PbmMods=<complete jar> -PbmRuntimes=<empty folder>`: the installation in a single file.
 

@@ -2,6 +2,13 @@
 
 English · [Français](CHANGELOG.fr.md)
 
+## 0.13.0-beta.3
+
+- **Materials that were grey metal in the game** although they were right in Blender: nodes and links that are switched off (M key), as in many character rigs, were read as if they were on. They now count as in Blender.
+- Shaders inside of node groups are read, with their colour, roughness, metal and images; before, the object was plain grey.
+- *Subsurface Scattering*, *Translucent*, *Toon*, *Sheen*, *Hair* and *Specular BSDF* keep their colour. *Shader to RGB* (cartoon materials) shows its colour in full light.
+- For a scene saved with an older version: open it once in Blender (F8) and save it, its materials are read again.
+
 ## 0.13.0-beta.2
 
 - CurseForge edition: the button downloads the Blender of Blenmine directly, and the game opens it by itself once it is extracted.
